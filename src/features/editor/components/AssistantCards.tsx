@@ -21,10 +21,16 @@ import { Button } from '../../../shared/ui/button'
 import { Spinner } from '../../../shared/ui/spinner'
 import { toast } from '../../../shared/ui/toast-service'
 import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtHeader,
-  ChainOfThoughtStep,
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '../../../shared/ui/trace'
+import {
   Checkpoint,
   Plan,
   PlanAction,
@@ -58,7 +64,7 @@ export function AssistantThinkingCard({ mode }: { mode: 'create' | 'edit' }) {
   const steps = mode === 'create' ? CREATE_THINKING_STEPS : EDIT_THINKING_STEPS
   const [stepIndex, setStepIndex] = useState(0)
   const [elapsedSec, setElapsedSec] = useState(0)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState<boolean>(true)
 
   useEffect(() => {
     const start = Date.now()
@@ -71,30 +77,45 @@ export function AssistantThinkingCard({ mode }: { mode: 'create' | 'edit' }) {
   }, [steps.length])
 
   return (
-    <div role="status" aria-live="polite" className="mt-2 ml-8">
-      <ChainOfThought open={open}>
-        <ChainOfThoughtHeader
-          isStreaming
-          elapsedSeconds={elapsedSec}
-          open={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {mode === 'create'
-            ? t('Sparta está diseñando tu guía…', 'Sparta is designing your guide…')
-            : t('Sparta está analizando tu proyecto…', 'Sparta is analyzing your project…')}
-        </ChainOfThoughtHeader>
-        {open && (
-          <ChainOfThoughtContent>
-            {steps.map((getLabel, idx) => (
-              <ChainOfThoughtStep
-                key={idx}
-                label={getLabel()}
-                status={idx < stepIndex ? 'complete' : idx === stepIndex ? 'active' : 'pending'}
-              />
-            ))}
-          </ChainOfThoughtContent>
-        )}
-      </ChainOfThought>
+    <div role="status" aria-live="polite" className="ml-8 py-1.5">
+      <Trace>
+        <TraceCollapsible open={open} onOpenChange={setOpen}>
+          <TraceCollapsibleTrigger>
+            <TraceLine status="running">
+              <TraceIcon>
+                <Spinner className="size-3.5 text-muted-foreground" />
+              </TraceIcon>
+              <TraceTitle running>
+                {mode === 'create'
+                  ? t('Pensando', 'Thinking')
+                  : t('Pensando', 'Thinking')}
+              </TraceTitle>
+              <TraceDescription>{elapsedSec.toFixed(1)}s</TraceDescription>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <div className="flex flex-col gap-1">
+              {steps.slice(0, stepIndex + 1).map((getLabel, idx) => {
+                const isActive = idx === stepIndex
+                return (
+                  <TraceLine key={idx} status={isActive ? 'running' : 'complete'}>
+                    <TraceIcon>
+                      {isActive ? (
+                        <Spinner className="size-3 text-muted-foreground" />
+                      ) : (
+                        <CheckCircle2 size={11} className="text-muted-foreground/75" />
+                      )}
+                    </TraceIcon>
+                    <span className={isActive ? 'shimmer text-[11px] font-medium' : 'text-[11px] text-muted-foreground'}>
+                      {getLabel()}
+                    </span>
+                  </TraceLine>
+                )
+              })}
+            </div>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
     </div>
   )
 }
