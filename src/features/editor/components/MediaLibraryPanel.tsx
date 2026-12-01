@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import { Check, ChevronDown, Layers, Layers2, LayoutGrid, List, LoaderCircle, MoreHorizontal, Palette, Pencil, Plus, Search, Shuffle, SlidersHorizontal, Trash2, Type, Upload, Video, X } from 'lucide-react'
+import { Check, ChevronDown, Layers, Layers2, LayoutGrid, List, MoreHorizontal, Palette, Pencil, Plus, Search, Shuffle, SlidersHorizontal, Trash2, Type, Upload, Video, X } from 'lucide-react'
+import { Spinner } from '../../../shared/ui/spinner'
 import { ActionMenu } from './ActionMenu'
 import { IconNleCaptions, IconNleFx, IconNleVoiceWave } from './StudioIcons'
 import type { MediaItem } from '../model'
@@ -14,51 +15,13 @@ import { EFFECT_CATALOG, createEffectInstance, getEffectDef, registerCustomLutFi
 import { parseCubeLUT } from '../effects/lut-parser'
 import { useEditorStore } from '../editor-store'
 import { toast } from '../../../shared/ui/toast-service'
+import { EffectPreviewThumb, FilterPreviewThumb, TransitionPreviewThumb } from './LibraryPreviews'
 
 export type LibraryTab = 'media' | 'text' | 'filters' | 'effects' | 'transitions' | 'templates'
-
-function getFilterPreviewStyle(effectId: string): CSSProperties {
-  const definition = getEffectDef(effectId)
-  const values = definition?.presetValues ?? {}
-  const saturation = Math.max(0, 1 + (values.saturation ?? 0) / 100)
-  const contrast = Math.max(0.2, 1 + (values.contrast ?? 0) / 100)
-  const brightness = Math.max(0.2, 1 + (values.brightness ?? 0) / 100)
-  const temperature = values.temperature ?? 0
-  const tint = values.tint ?? 0
-  const sepia = Math.max(0, temperature) * 0.35
-  const hue = temperature < 0 ? temperature * 0.3 : 0 + tint * 0.4
-  return { filter: `saturate(${saturation.toFixed(2)}) contrast(${contrast.toFixed(2)}) brightness(${brightness.toFixed(2)}) ${sepia ? `sepia(${sepia.toFixed(0)}%)` : ''} ${hue ? `hue-rotate(${hue.toFixed(0)}deg)` : ''}`.trim() }
-}
-
-function getEffectPreviewStyle(effectId: string): CSSProperties {
-  const styles: Record<string, CSSProperties> = {
-    'fx-gaussian-blur': { filter: 'blur(2px)' },
-    'fx-zoom-blur': { filter: 'blur(1px) saturate(1.3)', transform: 'scale(1.08)' },
-    'fx-motion-blur': { filter: 'blur(1px)', transform: 'scaleX(1.08)' },
-    'fx-glow': { filter: 'brightness(1.18) saturate(1.3)' },
-    'fx-film-grain': { filter: 'contrast(1.12) saturate(.88)' },
-    'fx-chromatic-aberration': { filter: 'saturate(1.5) contrast(1.08)' },
-    'fx-pixelate': { imageRendering: 'pixelated' },
-    'fx-posterize': { filter: 'contrast(1.45) saturate(1.2)' },
-    'fx-vignette': { filter: 'brightness(.9) contrast(1.15)' },
-    'fx-sharpen': { filter: 'contrast(1.2) saturate(1.08)' },
-    'fx-fisheye': { transform: 'scale(1.12)' },
-    'fx-halftone': { filter: 'grayscale(.25) contrast(1.25)' },
-    'fx-vhs-glitch': { filter: 'hue-rotate(-12deg) saturate(1.25) contrast(1.12)' },
-    'fx-swirl': { filter: 'hue-rotate(16deg) saturate(1.3)' },
-  }
-  return styles[effectId] ?? { filter: 'saturate(1.2) contrast(1.08)' }
-}
 
 function effectPreviewValue(effectId: string) {
   const value = getEffectDef(effectId)?.params[0]
   return value ? `${value.default}${value.unit ?? ''}` : ''
-}
-
-function PreviewScene({ src, className = '', style }: { src?: string; className?: string; style?: CSSProperties }) {
-  return <span className={`effect-preview-scene ${className}`} aria-hidden="true">
-    {src ? <img src={src} alt="" draggable={false} style={style} /> : <span className="effect-preview-placeholder"><i /><i /><i /></span>}
-  </span>
 }
 
 const PRESET_COMPACT_PREVIEW: Record<string, string> = {
@@ -98,6 +61,10 @@ type Props = {
 export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles = false, subtitleProgressText, importStatus, onSelect, onAdd, onAddTextClip, onAutoSubtitles, onApplySubtitlePreset, onClearSubtitles, onRename, onDelete, onRelink, onImport, onImportFiles }: Props) {
   const [dockTab, setDockTab] = useState<LibraryTab>('media')
   const [textCategory, setTextCategory] = useState<'all' | TextPresetCategory>('all')
+  const [filterCategory, setFilterCategory] = useState<string>('all')
+  const [effectCategory, setEffectCategory] = useState<string>('all')
+  const [transitionCategory, setTransitionCategory] = useState<string>('all')
+  const [templateCategory, setTemplateCategory] = useState<'all' | TextPresetCategory>('all')
   const selectedClipId = useEditorStore((state) => state.selectedClipId)
   const tracks = useEditorStore((state) => state.tracks)
   const selectedClip = useMemo(() => tracks.flatMap((track) => track.clips).find((clip) => clip.id === selectedClipId), [tracks, selectedClipId])
@@ -373,7 +340,7 @@ export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles
       </div>
 
       {dockTab === 'text' && (
-        <div className="text-studio-dock">
+        <div className="text-studio-dock px-2.5 pb-2 pt-1.5">
           {(() => {
             const activeSourceMedia =
               assets.find((a) => a.id === selectedMedia && a.type !== 'image') ??
@@ -395,8 +362,8 @@ export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles
                     <IconNleVoiceWave size={12} />
                     <span className="auto-captions-title">{t('Voz a subtítulos', 'Speech to captions')}</span>
                     {isExtractingSubtitles ? (
-                      <span className="auto-captions-status">
-                        <LoaderCircle size={10} className="spin" />
+                      <span className="auto-captions-status shimmer">
+                        <Spinner className="size-2.5" />
                         {subtitleProgressText || t('Extrayendo…', 'Extracting…')}
                       </span>
                     ) : captionsCollapsed && activeSourceMedia ? (
@@ -475,7 +442,7 @@ export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles
                           }}
                         >
                           {isExtractingSubtitles ? (
-                            <LoaderCircle size={12} className="spin" />
+                            <Spinner className="size-3 text-primary-foreground" />
                           ) : (
                             <IconNleCaptions size={12} />
                           )}
@@ -609,210 +576,413 @@ export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles
         </div>
       )}
 
-      {dockTab === 'filters' && (
-        <div className="text-studio-dock">
-          <div className="text-studio-banner" style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <strong style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Palette size={13} /> {t('Filtros de color cinematográficos', 'Cinematic color filters')}
-            </strong>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: '4px 0 0' }}>
-              {t('Elige un filtro para añadirlo como capa independiente en la pista Efectos.', 'Choose a filter to add it as a separate layer on the Effects track.')}
-            </p>
-          </div>
-          <label className="keyframe-button" style={{ width: '100%', margin: '8px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer' }}>
-            <Upload size={13} /> {t('Importar LUT (.cube)', 'Import LUT (.cube)')}
-            <input
-              type="file"
-              accept=".cube"
-              style={{ display: 'none' }}
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                if (!file) return
-                try {
-                  const text = await file.text()
-                  const lut = parseCubeLUT(text, file.name.replace(/\.cube$/i, ''))
-                  const def = registerCustomLutFilter(lut.title, lut.size)
-                  applyEffectToSelectedClip(def.id)
-                  toast.success(t(`LUT importada y aplicada: ${lut.title}`, `LUT imported and applied: ${lut.title}`))
-                } catch {
-                  toast.error(t('Error al importar archivo LUT .cube', 'Error importing .cube LUT file'))
-                }
-                e.target.value = ''
-              }}
-            />
-          </label>
-          <div className="text-presets-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '8px', padding: '8px 0' }}>
-            {EFFECT_CATALOG.filter((e) => e.kind === 'filter').map((filter) => (
-              <button
-                key={filter.id}
-                type="button"
-                className={`text-preset-card effect-library-card filter-preset-card ${selectedClip?.effects?.some((item) => item.effectId === filter.id && item.enabled) ? 'is-applied' : ''}`}
-                aria-label={`${filter.name}. ${filter.category}. ${filter.description}`}
-                onClick={() => applyEffectToSelectedClip(filter.id)}
-                style={{ padding: '10px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', textAlign: 'left', minHeight: '80px', justifyContent: 'space-between' }}
-              >
-                <span className="effect-preview-thumb filter-preview-thumb">
-                  <PreviewScene src={scenePreview} className={`filter-preview-scene ${filter.id}`} style={getFilterPreviewStyle(filter.id)} />
-                  <span className="filter-preview-before"><PreviewScene src={scenePreview} /></span>
-                  <span className={`effect-preview-overlay ${filter.id}`} />
-                  <span className="effect-preview-description">{filter.description}</span>
-                </span>
-                <div>
-                  <span className="text-preset-badge" style={{ fontSize: '9px', marginBottom: '4px' }}>{filter.category}</span>
-                  <span className="effect-preview-value">{effectPreviewValue(filter.id)}</span>
-                  <strong style={{ fontSize: '12px', display: 'block', color: 'var(--text)' }}>{filter.name}</strong>
-                  <span style={{ fontSize: '10px', color: 'var(--text-dim)', lineHeight: 1.3, display: 'block' }}>{filter.description}</span>
-                </div>
-                <span className="pill-action-tag" style={{ alignSelf: 'flex-end', fontSize: '9px' }}>{t('Aplicar', 'Apply')}</span>
-              </button>
-            ))}
-          </div>
-          <div className="media-foot">
-            <span><Palette size={13} /> {EFFECT_CATALOG.filter((e) => e.kind === 'filter').length} {t('filtros', 'filters')}</span>
-            <span>{t('Tiempo real WebGL2', 'Real-time WebGL2')}</span>
-          </div>
-        </div>
-      )}
+      {dockTab === 'filters' && (() => {
+        const allFilters = EFFECT_CATALOG.filter((e) => e.kind === 'filter')
+        const categories = Array.from(new Set(allFilters.map((f) => f.category)))
+        const visibleFilters = filterCategory === 'all' ? allFilters : allFilters.filter((f) => f.category === filterCategory)
+        return (
+          <div className="text-studio-dock px-2.5 pb-2 pt-1.5">
+            <div className="rounded-lg border border-border bg-card/80 px-2.5 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <strong className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                  <Palette size={13} className="text-primary shrink-0" />
+                  <span className="truncate">{t('Filtros de color', 'Color filters')}</span>
+                </strong>
+                <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
+                  {t('Comparativa en vivo · clic para aplicar en pista FX.', 'Live split preview · click to apply on FX track.')}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-border bg-secondary/70 hover:bg-secondary text-foreground text-[10px] font-medium cursor-pointer shrink-0 transition-colors">
+                <Upload size={11} />
+                <span>.cube</span>
+                <input
+                  type="file"
+                  accept=".cube"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    try {
+                      const text = await file.text()
+                      const lut = parseCubeLUT(text, file.name.replace(/\.cube$/i, ''))
+                      const def = registerCustomLutFilter(lut.title, lut.size)
+                      applyEffectToSelectedClip(def.id)
+                      toast.success(t(`LUT importada y aplicada: ${lut.title}`, `LUT imported and applied: ${lut.title}`))
+                    } catch {
+                      toast.error(t('Error al importar archivo LUT .cube', 'Error importing .cube LUT file'))
+                    }
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
 
-      {dockTab === 'effects' && (
-        <div className="text-studio-dock">
-          <div className="text-studio-banner" style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <strong style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <IconNleFx size={13} /> {t('Efectos visuales y de shader', 'Visual & shader effects')}
-            </strong>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: '4px 0 0' }}>
-              {t('Elige un efecto para añadirlo como capa independiente en la pista Efectos.', 'Choose an effect to add it as a separate layer on the Effects track.')}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="keyframe-button primary-pill"
-            style={{ width: '100%', margin: '8px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-            onClick={() => {
-              useEditorStore.getState().addAdjustmentLayer()
-              toast.success(t('Capa de ajuste FX añadida a la línea de tiempo', 'FX Adjustment layer added to timeline'))
-            }}
-          >
-            <IconNleFx size={13} /> {t('＋ Añadir Capa de Ajuste (FX)', '＋ Add Adjustment Layer (FX)')}
-          </button>
-          <div className="text-presets-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '8px', padding: '8px 0' }}>
-            {EFFECT_CATALOG.filter((e) => e.kind === 'effect').map((effect) => (
+            <div className="text-preset-filters" role="group" aria-label={t('Categorías de filtros', 'Filter categories')}>
               <button
-                key={effect.id}
                 type="button"
-                className={`text-preset-card effect-library-card effect-preset-card ${selectedClip?.effects?.some((item) => item.effectId === effect.id && item.enabled) ? 'is-applied' : ''}`}
-                aria-label={`${effect.name}. ${effect.category}. ${effect.description}`}
-                onClick={() => applyEffectToSelectedClip(effect.id)}
-                style={{ padding: '10px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', textAlign: 'left', minHeight: '80px', justifyContent: 'space-between' }}
+                className={`filter-chip ${filterCategory === 'all' ? 'active' : ''}`}
+                onClick={() => setFilterCategory('all')}
               >
-                <span className="effect-preview-thumb effect-preview-thumb-image">
-                  <PreviewScene src={scenePreview} className={`effect-preview-scene ${effect.id}`} style={getEffectPreviewStyle(effect.id)} />
-                  <span className={`effect-preview-overlay ${effect.id}`} />
-                  <span className="effect-preview-description">{effect.description}</span>
-                </span>
-                <div>
-                  <span className="text-preset-badge" style={{ fontSize: '9px', marginBottom: '4px' }}>{effect.category}</span>
-                  <span className="effect-preview-value">{effectPreviewValue(effect.id)}</span>
-                  <strong style={{ fontSize: '12px', display: 'block', color: 'var(--text)' }}>{effect.name}</strong>
-                  <span style={{ fontSize: '10px', color: 'var(--text-dim)', lineHeight: 1.3, display: 'block' }}>{effect.description}</span>
-                </div>
-                <span className="pill-action-tag" style={{ alignSelf: 'flex-end', fontSize: '9px' }}>{t('Añadir', 'Add')}</span>
+                {t('Todos', 'All')}
               </button>
-            ))}
-          </div>
-          <div className="media-foot">
-            <span><IconNleFx size={13} /> {EFFECT_CATALOG.filter((e) => e.kind === 'effect').length} {t('efectos', 'effects')}</span>
-            <span>{t('Shader FBO Ping-pong', 'FBO Ping-pong Shader')}</span>
-          </div>
-        </div>
-      )}
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`filter-chip ${filterCategory === cat ? 'active' : ''}`}
+                  onClick={() => setFilterCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
 
-      {dockTab === 'transitions' && (
-        <div className="text-studio-dock">
-          <div className="text-studio-banner" style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <strong style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Shuffle size={13} /> {t('Transiciones de escena', 'Scene transitions')}
-            </strong>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: '4px 0 0' }}>
-              {t('Pasa el cursor para ver la animación · haz clic para asignarla.', 'Hover to preview the motion · click to apply it.')}
-            </p>
-          </div>
-          <div className="text-presets-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '8px', padding: '8px 0' }}>
-            {EFFECT_CATALOG.filter((e) => e.kind === 'transition').map((trans) => (
-              <button
-                key={trans.id}
-                type="button"
-                className={`text-preset-card effect-library-card transition-preset-card ${trans.id} ${selectedClip?.transitionIn?.effectId === trans.id ? 'is-applied' : ''}`}
-                data-transition={trans.id}
-                aria-label={`${trans.name}. ${trans.category}. ${trans.description}`}
-                onClick={() => applyTransitionToSelectedClip(trans.id)}
-                style={{ padding: '10px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', textAlign: 'left', minHeight: '80px', justifyContent: 'space-between' }}
-              >
-                <span className="transition-preview-thumb" data-transition={trans.id}>
-                  <PreviewScene src={scenePreview} className="transition-preview-old" />
-                  <PreviewScene src={nextScenePreview ?? scenePreview} className={`transition-preview-new ${nextScenePreview ? '' : 'transition-preview-fallback'}`} />
-                  <span className="transition-preview-flash" />
-                  <span className="effect-preview-description">{trans.description}</span>
-                </span>
-                <div>
-                  <span className="text-preset-badge" style={{ fontSize: '9px', marginBottom: '4px' }}>{trans.category}</span>
-                  <span className="effect-preview-value">{effectPreviewValue(trans.id)}</span>
-                  <strong style={{ fontSize: '12px', display: 'block', color: 'var(--text)' }}>{trans.name}</strong>
-                  <span style={{ fontSize: '10px', color: 'var(--text-dim)', lineHeight: 1.3, display: 'block' }}>{trans.description}</span>
-                </div>
-                <span className="pill-action-tag" style={{ alignSelf: 'flex-end', fontSize: '9px' }}>{selectedClip?.transitionIn?.effectId === trans.id ? t('Aplicada', 'Applied') : t('Asignar', 'Apply')}</span>
-              </button>
-            ))}
-          </div>
-          <div className="media-foot">
-            <span><Shuffle size={13} /> {EFFECT_CATALOG.filter((e) => e.kind === 'transition').length} {t('transiciones', 'transitions')}</span>
-            <span>{t('Disolución y cortes', 'Dissolves & cuts')}</span>
-          </div>
-        </div>
-      )}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2 pb-2">
+                {visibleFilters.map((filter) => {
+                  const isApplied = selectedClip?.effects?.some((item) => item.effectId === filter.id && item.enabled)
+                  return (
+                    <button
+                      key={filter.id}
+                      type="button"
+                      className={`studio-fx-card filter-preset-card group ${isApplied ? 'is-applied' : ''}`}
+                      aria-label={`${filter.name}. ${filter.category}. ${filter.description}`}
+                      onClick={() => applyEffectToSelectedClip(filter.id)}
+                    >
+                      <FilterPreviewThumb
+                        filterId={filter.id}
+                        src={scenePreview}
+                        description={filter.description}
+                      />
+                      <div className="w-full min-w-0 flex flex-col gap-1 px-0.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] font-medium text-muted-foreground truncate">{filter.category}</span>
+                          <span className="text-[9px] font-mono text-muted-foreground shrink-0">{effectPreviewValue(filter.id)}</span>
+                        </div>
+                        <strong className="text-[11px] font-semibold text-foreground truncate text-left leading-tight">
+                          {filter.name}
+                        </strong>
+                        <div className="flex items-center justify-between pt-0.5">
+                          <span className="text-[9px] text-muted-foreground">{t('Antes / Después', 'Before / After')}</span>
+                          <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold transition-colors ${isApplied ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground group-hover:bg-primary group-hover:text-primary-foreground'}`}>
+                            {isApplied ? <Check size={9} /> : <Plus size={9} />}
+                            {isApplied ? t('Activo', 'Active') : t('Aplicar', 'Apply')}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
-      {dockTab === 'templates' && (
-        <div className="text-studio-dock">
-          <div className="text-studio-banner" style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <strong style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Layers size={13} /> {t('Plantillas de estilo integradas', 'Integrated style templates')}
-            </strong>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: '4px 0 0' }}>
-              {t('Inserta títulos, subtítulos virales y tercios inferiores profesionales.', 'Insert titles, viral captions, and professional lower thirds.')}
-            </p>
+            <div className="media-foot">
+              <span><Palette size={12} /> {visibleFilters.length} {t('filtros', 'filters')}</span>
+              <span>{t('WebGL2 en tiempo real', 'Real-time WebGL2')}</span>
+            </div>
           </div>
-          <div className="text-presets-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '8px', padding: '8px 0' }}>
-            {TEXT_STYLE_PRESETS.slice(0, 6).map((preset) => (
+        )
+      })()}
+
+      {dockTab === 'effects' && (() => {
+        const allEffects = EFFECT_CATALOG.filter((e) => e.kind === 'effect')
+        const categories = Array.from(new Set(allEffects.map((e) => e.category)))
+        const visibleEffects = effectCategory === 'all' ? allEffects : allEffects.filter((e) => e.category === effectCategory)
+        return (
+          <div className="text-studio-dock px-2.5 pb-2 pt-1.5">
+            <div className="rounded-lg border border-border bg-card/80 px-2.5 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <strong className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                  <IconNleFx size={13} className="text-primary shrink-0" />
+                  <span className="truncate">{t('Efectos y shaders', 'Visual & shader FX')}</span>
+                </strong>
+                <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
+                  {t('Cada efecto se añade como capa no destructiva en Efectos.', 'Each effect is added as a non-destructive FX layer.')}
+                </p>
+              </div>
               <button
-                key={preset.id}
                 type="button"
-                className="text-preset-card"
-                onClick={() => onAddTextClip?.(preset.id)}
-                style={{ padding: '10px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', textAlign: 'left', minHeight: '80px', justifyContent: 'space-between' }}
+                className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-semibold cursor-pointer shrink-0 transition-colors"
+                onClick={() => {
+                  useEditorStore.getState().addAdjustmentLayer()
+                  toast.success(t('Capa de ajuste FX añadida a la línea de tiempo', 'FX Adjustment layer added to timeline'))
+                }}
               >
-                <div>
-                  <span className="text-preset-badge" style={{ fontSize: '9px', marginBottom: '4px' }}>{preset.badge}</span>
-                  <strong style={{ fontSize: '12px', display: 'block', color: 'var(--text)' }}>{t(preset.name, preset.nameEn)}</strong>
-                  <span style={{ fontSize: '10px', color: 'var(--text-dim)', lineHeight: 1.3, display: 'block' }}>{preset.animation.in} · {preset.defaultDuration}s</span>
-                </div>
-                <span className="pill-action-tag" style={{ alignSelf: 'flex-end', fontSize: '9px' }}>{t('Insertar', 'Insert')}</span>
+                <Plus size={11} />
+                <span>{t('Capa FX', 'FX Layer')}</span>
               </button>
-            ))}
+            </div>
+
+            <div className="text-preset-filters" role="group" aria-label={t('Categorías de efectos', 'Effect categories')}>
+              <button
+                type="button"
+                className={`filter-chip ${effectCategory === 'all' ? 'active' : ''}`}
+                onClick={() => setEffectCategory('all')}
+              >
+                {t('Todos', 'All')}
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`filter-chip ${effectCategory === cat ? 'active' : ''}`}
+                  onClick={() => setEffectCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2 pb-2">
+                {visibleEffects.map((effect) => {
+                  const isApplied = selectedClip?.effects?.some((item) => item.effectId === effect.id && item.enabled)
+                  return (
+                    <button
+                      key={effect.id}
+                      type="button"
+                      className={`studio-fx-card effect-preset-card group ${isApplied ? 'is-applied' : ''}`}
+                      aria-label={`${effect.name}. ${effect.category}. ${effect.description}`}
+                      onClick={() => applyEffectToSelectedClip(effect.id)}
+                    >
+                      <EffectPreviewThumb
+                        effectId={effect.id}
+                        src={scenePreview}
+                        description={effect.description}
+                      />
+                      <div className="w-full min-w-0 flex flex-col gap-1 px-0.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] font-medium text-muted-foreground truncate">{effect.category}</span>
+                          <span className="text-[9px] font-mono text-muted-foreground shrink-0">{effectPreviewValue(effect.id)}</span>
+                        </div>
+                        <strong className="text-[11px] font-semibold text-foreground truncate text-left leading-tight">
+                          {effect.name}
+                        </strong>
+                        <div className="flex items-center justify-end pt-0.5">
+                          <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold transition-colors ${isApplied ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground group-hover:bg-primary group-hover:text-primary-foreground'}`}>
+                            {isApplied ? <Check size={9} /> : <Plus size={9} />}
+                            {isApplied ? t('Añadido', 'Added') : t('Añadir', 'Add')}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="media-foot">
+              <span><IconNleFx size={12} /> {visibleEffects.length} {t('efectos', 'effects')}</span>
+              <span>{t('Shader FBO Ping-pong', 'FBO Ping-pong Shader')}</span>
+            </div>
           </div>
-          <div className="media-foot">
-            <span><Layers size={13} /> {TEXT_STYLE_PRESETS.length} {t('plantillas', 'templates')}</span>
-            <span>{t('Listo para usar', 'Ready to use')}</span>
+        )
+      })()}
+
+      {dockTab === 'transitions' && (() => {
+        const allTransitions = EFFECT_CATALOG.filter((e) => e.kind === 'transition')
+        const categories = Array.from(new Set(allTransitions.map((tr) => tr.category)))
+        const visibleTransitions = transitionCategory === 'all' ? allTransitions : allTransitions.filter((tr) => tr.category === transitionCategory)
+        return (
+          <div className="text-studio-dock px-2.5 pb-2 pt-1.5">
+            <div className="rounded-lg border border-border bg-card/80 px-2.5 py-2">
+              <strong className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                <Shuffle size={13} className="text-primary shrink-0" />
+                <span>{t('Transiciones de escena', 'Scene transitions')}</span>
+              </strong>
+              <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
+                {t('Pasa el cursor para animar A → B · clic para asignar al clip.', 'Hover to animate A → B · click to assign to clip.')}
+              </p>
+            </div>
+
+            <div className="text-preset-filters" role="group" aria-label={t('Categorías de transiciones', 'Transition categories')}>
+              <button
+                type="button"
+                className={`filter-chip ${transitionCategory === 'all' ? 'active' : ''}`}
+                onClick={() => setTransitionCategory('all')}
+              >
+                {t('Todas', 'All')}
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`filter-chip ${transitionCategory === cat ? 'active' : ''}`}
+                  onClick={() => setTransitionCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2 pb-2">
+                {visibleTransitions.map((trans) => {
+                  const isApplied = selectedClip?.transitionIn?.effectId === trans.id
+                  return (
+                    <button
+                      key={trans.id}
+                      type="button"
+                      className={`studio-fx-card transition-preset-card ${trans.id} group ${isApplied ? 'is-applied' : ''}`}
+                      data-transition={trans.id}
+                      aria-label={`${trans.name}. ${trans.category}. ${trans.description}`}
+                      onClick={() => applyTransitionToSelectedClip(trans.id)}
+                    >
+                      <TransitionPreviewThumb
+                        transId={trans.id}
+                        srcA={scenePreview}
+                        srcB={nextScenePreview}
+                        description={trans.description}
+                      />
+                      <div className="w-full min-w-0 flex flex-col gap-1 px-0.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] font-medium text-muted-foreground truncate">{trans.category}</span>
+                          <span className="text-[9px] font-mono text-muted-foreground shrink-0">{effectPreviewValue(trans.id)}</span>
+                        </div>
+                        <strong className="text-[11px] font-semibold text-foreground truncate text-left leading-tight">
+                          {trans.name}
+                        </strong>
+                        <div className="flex items-center justify-end pt-0.5">
+                          <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold transition-colors ${isApplied ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground group-hover:bg-primary group-hover:text-primary-foreground'}`}>
+                            {isApplied ? <Check size={9} /> : <Plus size={9} />}
+                            {isApplied ? t('Aplicada', 'Applied') : t('Asignar', 'Apply')}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="media-foot">
+              <span><Shuffle size={12} /> {visibleTransitions.length} {t('transiciones', 'transitions')}</span>
+              <span>{t('Escena A → Escena B', 'Scene A → Scene B')}</span>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
+
+      {dockTab === 'templates' && (() => {
+        const visibleTemplates = templateCategory === 'all'
+          ? TEXT_STYLE_PRESETS
+          : TEXT_STYLE_PRESETS.filter((p) => p.category === templateCategory)
+        return (
+          <div className="text-studio-dock px-2.5 pb-2 pt-1.5">
+            <div className="rounded-lg border border-border bg-card/80 px-2.5 py-2">
+              <strong className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                <Layers size={13} className="text-primary shrink-0" />
+                <span>{t('Plantillas de estilo integradas', 'Integrated style templates')}</span>
+              </strong>
+              <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">
+                {t('Inserta títulos, subtítulos virales y tercios inferiores listos para editar.', 'Insert titles, viral captions, and ready-to-edit lower thirds.')}
+              </p>
+            </div>
+
+            <div className="text-preset-filters" role="group" aria-label={t('Categorías de plantillas', 'Template categories')}>
+              {(
+                [
+                  ['all', t('Todas', 'All')],
+                  ['subtitles', t('Subtítulos', 'Captions')],
+                  ['titles', t('Titulares', 'Titles')],
+                  ['lower-thirds', 'Lower 3rd'],
+                  ['kinetic', t('Cinéticos', 'Kinetic')],
+                ] as const
+              ).map(([catId, label]) => (
+                <button
+                  key={catId}
+                  type="button"
+                  className={`filter-chip ${templateCategory === catId ? 'active' : ''}`}
+                  onClick={() => setTemplateCategory(catId)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2 pb-2">
+                {visibleTemplates.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="studio-fx-card text-preset-card group"
+                    data-anim={preset.animation.in}
+                    style={{ '--tp-accent': preset.style.accentColor } as CSSProperties}
+                    onClick={() => onAddTextClip?.(preset.id)}
+                  >
+                    <div className="text-preset-stage w-full">
+                      <span className="text-preset-badge">{preset.badge}</span>
+                      <span
+                        className="text-preset-sample"
+                        style={{
+                          fontFamily: preset.style.fontFamily,
+                          color: preset.style.color,
+                          fontWeight: preset.style.fontWeight,
+                          fontStyle: preset.style.italic ? 'italic' : 'normal',
+                          backgroundColor:
+                            preset.style.backgroundOpacity > 0
+                              ? preset.style.backgroundColor
+                              : 'transparent',
+                          padding: preset.style.backgroundOpacity > 0 ? '2px 6px' : '0',
+                          borderRadius: `${Math.min(6, preset.style.backgroundRadius)}px`,
+                          textShadow:
+                            preset.style.strokeWidth > 0
+                              ? `-1px -1px 0 ${preset.style.strokeColor}, 1px -1px 0 ${preset.style.strokeColor}, -1px 1px 0 ${preset.style.strokeColor}, 1px 1px 0 ${preset.style.strokeColor}`
+                              : preset.style.shadowBlur > 0
+                                ? `0 0 8px ${preset.style.shadowColor}`
+                                : 'none',
+                        }}
+                      >
+                        {(PRESET_COMPACT_PREVIEW[preset.id] ?? preset.sampleText.split(/\s+/).slice(0, 2).join(' '))
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .map((word, idx, arr) => (
+                            <span
+                              key={`${word}-${idx}`}
+                              className={`tp-word ${preset.id === 'hormozi-karaoke' && idx === 1 ? 'tp-word-accent' : ''}`}
+                              style={{ '--i': idx, '--n': arr.length } as CSSProperties}
+                            >
+                              {word}
+                              {idx < arr.length - 1 ? '\u00a0' : ''}
+                            </span>
+                          ))}
+                      </span>
+                    </div>
+                    <div className="w-full min-w-0 flex flex-col gap-1 px-0.5">
+                      <strong className="text-[11px] font-semibold text-foreground truncate text-left leading-tight">
+                        {t(preset.name, preset.nameEn)}
+                      </strong>
+                      <div className="flex items-center justify-between gap-1 pt-0.5">
+                        <span className="text-[9px] font-mono text-muted-foreground truncate">
+                          {preset.animation.in} · {preset.defaultDuration}s
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-secondary text-foreground group-hover:bg-primary group-hover:text-primary-foreground text-[9px] font-semibold shrink-0 transition-colors">
+                          <Plus size={9} />
+                          {t('Insertar', 'Insert')}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="media-foot">
+              <span><Layers size={12} /> {visibleTemplates.length} {t('plantillas', 'templates')}</span>
+              <span>{t('Listo para usar', 'Ready to use')}</span>
+            </div>
+          </div>
+        )
+      })()}
 
       {dockTab === 'media' && (
         <>
           {importStatus?.isImporting && (
             <div className="media-importing-card" role="status" aria-live="polite">
               <div className="media-importing-head">
-                <span className="media-importing-title">
-                  <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                <span className="media-importing-title shimmer">
+                  <Spinner className="size-3.5" aria-hidden="true" />
                   {t('Importando e indexando medios…', 'Importing and indexing media…')}
                 </span>
                 <span className="media-importing-count">
@@ -918,7 +1088,7 @@ export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles
                       )}
                       {status === 'processing' && (
                         <div className="media-processing-overlay" aria-live="polite">
-                          <LoaderCircle size={18} className="spin text-cyan-400" />
+                          <Spinner className="size-4 text-primary" />
                           <span className="media-processing-text">{t('Procesando…', 'Processing…')}</span>
                         </div>
                       )}

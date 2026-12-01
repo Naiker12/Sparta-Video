@@ -51,7 +51,7 @@ export function TemplateCard({ template, onSelect }: TemplateCardProps) {
         setScrubProgress(0)
       }}
       onMouseLeave={handleMouseLeave}
-      className="group relative flex flex-col justify-between rounded-2xl border border-[#232733] bg-[#14161f] p-3.5 transition-all duration-300 hover:-translate-y-1.5 hover:border-primary/80 hover:bg-[#181b26] hover:shadow-[0_10px_30px_rgba(59,130,246,0.18)] cursor-pointer select-none"
+      className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-3.5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/70 hover:bg-secondary/35 hover:shadow-lg cursor-pointer select-none"
     >
       <div>
         {/* Dynamic Aspect Ratio Interactive Preview Box with 60fps Live Playback & Hover Scrub */}
@@ -66,80 +66,48 @@ export function TemplateCard({ template, onSelect }: TemplateCardProps) {
             scrubProgress={scrubProgress}
           />
 
-          {/* Hover Play Button Overlay (Smoothly dissolves on hover) */}
+          {/* Hover Play Button Overlay */}
           <div
-            className={`absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none transition-all duration-300 ${
-              isHovered ? 'opacity-0 scale-75' : 'opacity-100 scale-100'
+            className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 transition-all duration-200 ${
+              isHovered ? 'opacity-0 scale-90' : 'opacity-100 scale-100'
             }`}
           >
-            <div className="w-11 h-11 rounded-full bg-primary/95 text-primary-foreground flex items-center justify-center shadow-xl shadow-primary/30 border border-white/20 transform group-hover:scale-110 transition-transform">
-              <Play size={16} fill="currentColor" className="ml-0.5" />
+            <div className="flex size-10 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white shadow-lg backdrop-blur-xs">
+              <Play size={14} fill="currentColor" className="ml-0.5" />
             </div>
           </div>
 
-          {/* Live Preview Indicator on Hover */}
-          {isHovered && (
-            <div className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 border border-primary/40 px-2 py-0.5 text-[9px] font-semibold text-primary backdrop-blur-md shadow-xs animate-pulse pointer-events-none">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-              <span>{t('EN VIVO', 'LIVE')}</span>
-            </div>
-          )}
-
-          {/* Duration Badge */}
+          {/* Single clean duration pill */}
           {template.durationSeconds > 0 && (
-            <div
-              className={`absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-mono font-medium text-white/90 backdrop-blur-md border border-white/10 transition-opacity duration-200 ${
-                isHovered ? 'opacity-85' : 'opacity-100'
-              }`}
-            >
+            <div className="pointer-events-none absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/95 backdrop-blur-xs">
               <Clock size={10} />
               <span>{formatTime(template.durationSeconds)}</span>
             </div>
           )}
-
-          {/* Built-in / Official badge */}
-          {template.isBuiltIn && (
-            <div
-              className={`absolute top-2 left-2 rounded-full bg-primary/20 border border-primary/30 px-2 py-0.5 text-[9px] font-semibold text-primary uppercase tracking-wider backdrop-blur-md transition-opacity duration-200 ${
-                isHovered ? 'opacity-70' : 'opacity-100'
-              }`}
-            >
-              {t('Oficial', 'Official')}
-            </div>
-          )}
-
-          {/* Format Badge Pill */}
-          <div
-            className={`absolute bottom-2 left-2 rounded bg-black/75 border border-white/10 px-1.5 py-0.5 text-[9px] font-mono font-semibold text-white/80 uppercase backdrop-blur-md transition-opacity duration-200 ${
-              isHovered ? 'opacity-85' : 'opacity-100'
-            }`}
-          >
-            {template.format}
-          </div>
         </div>
 
         {/* Category & Format metadata */}
-        <div className="flex items-center gap-2 mb-1.5">
-          <span className="rounded-md bg-white/5 border border-white/5 px-2 py-0.5 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+        <div className="mb-1.5 flex items-center gap-2">
+          <span className="rounded-md border border-border/70 bg-secondary px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
             {categoryLabels[template.category] || template.category}
           </span>
           <span className="text-[11px] text-muted-foreground/50">•</span>
-          <span className="text-[11px] text-muted-foreground font-mono font-semibold">{template.format}</span>
+          <span className="font-mono text-[11px] font-semibold text-muted-foreground">{template.format}</span>
         </div>
 
         {/* Title */}
-        <h3 className="font-semibold text-sm text-white group-hover:text-primary transition-colors line-clamp-1">
+        <h3 className="line-clamp-1 text-sm font-semibold text-foreground transition-colors group-hover:text-primary">
           {template.name}
         </h3>
 
         {/* Description */}
-        <p className="mt-1 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
           {template.description}
         </p>
       </div>
 
       {/* Footer Info & Action */}
-      <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between">
+      <div className="mt-4 flex items-center justify-between border-t border-border/70 pt-3">
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <Layers size={12} />
           <span>
@@ -155,7 +123,7 @@ export function TemplateCard({ template, onSelect }: TemplateCardProps) {
             e.stopPropagation()
             onSelect(template)
           }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 group-hover:bg-primary text-primary group-hover:text-primary-foreground text-xs font-semibold transition-all shadow-xs cursor-pointer"
+          className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/12 px-3 py-1.5 text-xs font-semibold text-primary shadow-xs transition-all group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground cursor-pointer"
         >
           <span>{t('Usar plantilla', 'Use template')}</span>
           <ArrowRight size={12} className="transition-transform group-hover:translate-x-1" />

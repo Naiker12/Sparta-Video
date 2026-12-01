@@ -1,190 +1,130 @@
 # Sparta Video
 
-> Editor de vídeo de escritorio profesional de alto rendimiento para Windows y Web, construido con **React 19**, **TypeScript**, **Vite** y arquitectura lista para **Rust / Tauri v2**. Combina las mejores prácticas de los entornos de edición no lineal (NLE) estándar de la industria (Adobe Premiere Pro, DaVinci Resolve) con herramientas avanzadas de inteligencia artificial local y en la nube.
+> Editor de vídeo no lineal (NLE) profesional para **Windows (Tauri v2 / Rust)** y **Web**, construido con **React 19**, **TypeScript**, **Vite**, **Zustand** y **shadcn/ui** + **shadcn AI Elements**. Combina edición multipista en tiempo real con un asistente de IA unificado, generación de vídeo multi-escena (videos largos), síntesis de voz y transcripción local con Whisper.
 
-![Vista general de Sparta Video](docs/images/sparta-editor-overview.png)
+![Vista general de Sparta Video](docs/images/sparta-editor-overview.jpg)
 
 ---
 
-## 📑 Tabla de Contenidos
+## Tabla de Contenidos
 
 - [Visión General](#visión-general)
-- [Modos de Ejecución: Escritorio vs Web](#-modos-de-ejecución-aplicación-de-escritorio-vs-navegador-web)
-- [Funcionalidades Principales](#funcionalidades-principales)
-  - [1. Extracción Automática de Subtítulos con Whisper ASR](#1-extracción-automática-de-subtítulos-con-whisper-asr)
-  - [2. Subtítulos Dinámicos y Plantillas Cinéticas](#2-subtítulos-dinámicos-y-plantillas-cinéticas)
-  - [3. Calibración y Sincronización Profesional](#3-calibración-y-sincronización-profesional)
-  - [4. Monitor de Programa de Alta Precisión](#4-monitor-de-programa-de-alta-precisión)
-  - [5. Motor de Renderizado y Exportación](#5-motor-de-renderizado-y-exportación)
-  - [6. Copiloto IA y Herramientas Inteligentes](#6-copiloto-ia-y-herramientas-inteligentes)
-  - [7. Preferencias y Proveedores de IA](#7-preferencias-y-proveedores-de-ia)
+- [Modos de Ejecución: Escritorio vs Web](#modos-de-ejecución-escritorio-vs-web)
+- [Funcionalidades Reales](#funcionalidades-reales)
+  - [1. Inicio, Proyectos, Versiones y Tema Claro por Defecto](#1-inicio-proyectos-versiones-y-tema-claro-por-defecto)
+  - [2. Editor Multipista, Monitor de Programa y Subtítulos Dinámicos](#2-editor-multipista-monitor-de-programa-y-subtítulos-dinámicos)
+  - [3. Galería de Plantillas con Previsualización Real](#3-galería-de-plantillas-con-previsualización-real)
+  - [4. Sparta AI Unificado, Historial de Chats y Propuestas en 1 Clic](#4-sparta-ai-unificado-historial-de-chats-y-propuestas-en-1-clic)
+  - [5. Estudio de Vídeo IA Multi-Escena, Voz IA y Transcripción Whisper](#5-estudio-de-vídeo-ia-multi-escena-voz-ia-y-transcripción-whisper)
+  - [6. Proveedores de IA Multimodales y Preferencias](#6-proveedores-de-ia-multimodales-y-preferencias)
+  - [7. Motor de Renderizado y Exportación](#7-motor-de-renderizado-y-exportación)
 - [Atajos de Teclado](#atajos-de-teclado)
 - [Arquitectura Técnica](#arquitectura-técnica)
 - [Instalación y Desarrollo](#instalación-y-desarrollo)
 
 ---
 
-## 🌟 Visión General
+## Visión General
 
-Sparta Video está concebido como una estación de trabajo de vídeo ágil, elegante y precisa. Permite importar vídeos de larga duración (más de 2 minutos sin límites artificiales), extraer automáticamente la voz hablada para transformarla en subtítulos dinámicos estilo TikTok / Reels / YouTube, calibrar cada elemento visual en tiempo real y exportar en múltiples resoluciones con renderizado acelerado.
-
----
-
-## 🖥️ Modos de Ejecución: Aplicación de Escritorio vs Navegador Web
-
-Sparta Video puede ejecutarse de dos maneras distintas según tu flujo de trabajo:
-
-```
-┌─────────────────────────────────────────┬─────────────────────────────────────────┐
-│  🚀 MODO ESCRITORIO (Tauri / Rust)      │  🌐 MODO WEB (Navegador)                │
-├─────────────────────────────────────────┼─────────────────────────────────────────┤
-│ • Comando: `npm run tauri:dev`          │ • Comando: `npm run dev`                │
-│ • Renderizado en segundo plano sin      │ • Sin instalación requerida.            │
-│   restricciones de FPS ni pausas.       │ • Acceso inmediato desde cualquier      │
-│ • Puedes minimizar la app o cambiar de   │   navegador moderno (Chrome, Edge).     │
-│   ventana libremente durante el render. │ • Recomendación de rendimiento:         │
-│ • Máxima aceleración por hardware       │   Mantener la pestaña en primer plano   │
-│   del sistema operativo.                │   durante la exportación/descarga.      │
-└─────────────────────────────────────────┴─────────────────────────────────────────┘
-```
-
-### ⚡ ¿Por qué se recomienda mantener la pestaña abierta en Modo Web?
-Los navegadores web modernos (Chrome, Edge, Brave, Safari, Firefox) aplican políticas automáticas de ahorro de batería y memoria conocidas como *background tab throttling*. Cuando una pestaña pasa a segundo plano o se minimiza, el navegador reduce la frecuencia de temporizadores y bucles de animación (pudiendo bajar de 30/60 FPS a solo 1 FPS o suspender el proceso).
-
-Para mitigar esto, Sparta Video incluye mecanismos avanzados de protección:
-1. **Screen Wake Lock API**: Evita que la pantalla y el equipo entren en reposo mientras el vídeo se procesa.
-2. **Protección de salida (`beforeunload`)**: Alerta al usuario si intenta cerrar o recargar la pestaña por error con una exportación activa.
-3. **Detección de segundo plano (`visibilitychange`)**: Lanza un aviso proactivo si la pestaña pierde el foco durante la renderización.
-4. **Telemetría de FPS en tiempo real**: Muestra la cadencia real de cuadros calculados por segundo en el panel de carga.
-
-> [!TIP]
-> Si vas a renderizar proyectos extensos de alta resolución en lote mientras trabajas en otras aplicaciones, **utiliza el Modo Escritorio (`npm run tauri:dev`)**. Si prefieres editar al instante sin compilar Rust, usa el **Modo Web** asegurándote de no minimizar la pestaña hasta que la descarga concluya.
+Sparta Video ofrece un espacio de trabajo limpio en **modo claro (blanco) por defecto** —con cambio instantáneo a modo oscuro y paletas de acento personalizables— diseñado para editar vídeo vertical (9:16), horizontal (16:9), cuadrado (1:1) o panorámico (21:9) sin fricción. Todo el proyecto y los medios se almacenan localmente en el equipo (IndexedDB y llavero del sistema en escritorio para claves API).
 
 ---
 
-## 🚀 Funcionalidades Principales
+## Modos de Ejecución: Escritorio vs Web
 
-### 1. Extracción Automática de Subtítulos con Whisper ASR
-
-Convierte automáticamente cualquier pista de voz en subtítulos perfectamente sincronizados, sin necesidad de escribir guiones a mano ni subir archivos a servidores externos si se usa procesamiento local.
-
-![Biblioteca de medios y herramientas](docs/images/whisper-subtitles-generator.png)
-
-- **Ejecución en Web Worker dedicado (`whisper.worker.ts`)**: El modelo Whisper de Hugging Face se procesa en segundo plano sin congelar jamás el hilo principal de la interfaz ni la reproducción.
-- **Segmentación gramatical inteligente**:
-  - Algoritmo que respeta pausas, comas, puntos y signos de interrogación/exclamación.
-  - **Sin palabras huérfanas**: Evita que las frases terminen en conectores o preposiciones colgantes (`de`, `que`, `y`, `el`, `la`, `en`, `con`, `sin`, etc.).
-- **Detección multilingüe**: Soporte nativo para audio en **Español**, **Inglés** o detección automática de idioma.
-- **Tarjeta compacta y plegable**: Panel discreto con selector en una sola línea que puede colapsarse para maximizar el espacio de la biblioteca.
+| Modo Escritorio (Tauri v2 / Rust) | Modo Web (Navegador) |
+| :--- | :--- |
+| Comando: `npm run tauri:dev` | Comando: `npm run dev` |
+| Renderizado en segundo plano sin pausa de pestañas. | Acceso inmediato desde Chrome, Edge o navegador moderno. |
+| Almacenamiento seguro de claves API en el llavero de Windows. | Almacenamiento local rápido en IndexedDB del navegador. |
+| Empaquetado nativo `.msi` / `.exe` con `npm run tauri:build`. | Incluye protección de salida (`beforeunload`) y Screen Wake Lock al exportar. |
 
 ---
 
-### 2. Subtítulos Dinámicos y Plantillas Cinéticas
+## Funcionalidades Reales
 
-Crea titulares y subtítulos con el impacto visual de creadores profesionales (estilo Hormozi, documentales de YouTube y vídeos verticales).
+### 1. Inicio, Proyectos, Versiones y Tema Claro por Defecto
 
-![Subtítulo cinético dinámico en el Monitor](docs/images/karaoke-subtitles-preview.png)
-
-- **Estilos incluidos**:
-  - **Hormozi Karaoke**: Resaltado de palabra por palabra en tiempo real con color de acento ajustable y micro-animación de escala.
-  - **Pop Pill Dinámico**: Subtítulo moderno encapsulado en pastilla flotante con entrada elástica.
-  - **Cine Subtítulo 4K**: Tipografía clásica y elegante con sombra cinematográfica para producciones narrativas.
-  - **Titular Impact Hook**: Letras en mayúsculas de gran tamaño con zoom dramático para captar la atención en los primeros segundos.
-  - **Cyber Neón Cinético**: Efecto de glitch digital y resplandor neón futurista.
-  - **Lower Thirds y Títulos de Tercio**: Fichas para nombres de presentadores y temas.
-- **Vistas previas en vivo al pasar el ratón (Hover Previews)**:
-  - Al posicionar el cursor sobre cualquier plantilla en el panel izquierdo, las palabras se animan en bucle mostrando exactamente cómo entrará el texto en el vídeo final.
-  - Respeta las preferencias del sistema operativo (`prefers-reduced-motion`).
+- **Tema Claro (blanco) al iniciar**: La aplicación arranca en tema claro sin destellos oscuros, con selector rápido Sol/Luna en el inicio y paletas configurables en Preferencias.
+- **Gestor de Proyectos Local**: Creación rápida por relación de aspecto (`16:9`, `9:16`, `1:1`, `21:9`), búsqueda, duplicado, fijado, papelera con restauración y exportación/importación de paquetes `.sparta` / `.spartapack`.
+- **Historial de Versiones**: Snapshots de seguridad para restaurar estados anteriores del proyecto en cualquier momento.
 
 ---
 
-### 3. Calibración y Sincronización Profesional
+### 2. Editor Multipista, Monitor de Programa y Subtítulos Dinámicos
 
-Ajusta con precisión milimétrica la apariencia y el ritmo de los subtítulos sin tener que repetir el trabajo clip a clip.
-
-![Inspector de Calibración de Subtítulos](docs/images/subtitle-inspector-calibration.png)
-
-- **Calibración directa en el Monitor**:
-  - Arrastra el subtítulo directamente en el monitor de programa con el ratón en los ejes X e Y para ubicarlo donde no tape rostros o elementos clave.
-  - Guía de selección discreta con contorno punteado fino que se oculta automáticamente durante la reproducción.
-- **Controles en el Inspector**:
-  - **Altura Y y Tamaño de fuente**: Ajuste instantáneo del tamaño y de la posición vertical en pantalla.
-  - **Micro-ajuste individual (±0.1s)**: Adelanta o retrasa un subtítulo específico para cuadrar la dicción exacta.
-  - **Sincronización global de pista (±0.05s / ±0.2s)**: Si toda la pista tiene un ligero desfase, sincroniza todos los clips a la vez con un solo clic.
-  - **Botón "Aplicar posición y tamaño a todos los subtítulos"**: Calibra un subtítulo perfecto y copia su altura, tamaño, escala y estilo a toda la pista automáticamente.
+- **Línea de tiempo multipista**: Pistas de vídeo, audio y subtítulos IA con herramienta de selección (`V`), cuchilla (`C`), división en cabezal (`S`), marcadores (`M`), imán (snapping), zoom y ajuste automático.
+- **Monitor de Programa WYSIWYG**: Ajuste automático (`Fit`), zoom (`50%`, `100%`, `200%`), scrubber con código de tiempo interactivo, navegación entre marcadores y arrastre directo de subtítulos sobre el lienzo.
+- **Subtítulos Dinámicos Pro**: Estilos integrados como *Hormozi Karaoke*, *Pop Pill*, *Cine Subtítulo*, *Impact Hook* y *Lower Thirds*, con sincronización global de pista y copia de posición/tamaño a todos los subtítulos en un clic.
+- **Inspector de Propiedades**: Control de transformación, opacidad, recorte, texto, audio, movimiento, efectos y calibración de subtítulos.
 
 ---
 
-### 4. Monitor de Programa de Alta Precisión
+### 3. Galería de Plantillas con Previsualización Real
 
-Un visor de programa diseñado bajo los estándares de las suites NLE de referencia.
+![Galería de Plantillas de Sparta Video](docs/images/templates-gallery.jpg)
 
-- **Ajuste automático inteligente (`Fit`)**: Utiliza `ResizeObserver` para adaptar el lienzo a cualquier relación de aspecto (16:9, 9:16 vertical, 1:1 cuadrado, 21:9 ultra-panorámico) sin distorsiones ni cortes.
-- **Niveles de Zoom**: Opciones rápidas de zoom: `Ajustar`, `50%`, `100%` y `200%`, con desplazamiento fluido.
-- **WYSIWYG 1:1 con la exportación**: Los tamaños de fuente, sombras, bordes y paddings se calculan exactamente con la misma métrica relativa que el motor de renderizado final.
-- **Scrubber de precisión profesional**:
-  - Barra de búsqueda fina que se expande al interactuar.
-  - **Tooltip de tiempo flotante**: Muestra una línea guía blanca y el código de tiempo exacto al pasar el cursor sobre la barra.
-- **Código de tiempo interactivo**:
-  - Haz clic en el código de tiempo para escribir directamente el punto de salto (`01:24`, `12.5`, `00:01:05:12`).
-- **Navegación entre marcadores**: Botones dedicados de salto a marcador anterior y siguiente (`StepBack` / `StepForward`).
-- **Guías visuales de emisión**: Márgenes de seguridad de emisión y regla de composición por tercios.
+- **Filtros por categoría y formato**: Explora plantillas oficiales y personalizadas filtrando por categoría (`Stickman`, `Redes Sociales`, `YouTube`, `Negocios`, `Educación`, `Cinemática`) y formato (`9:16`, `16:9`, `1:1`, `21:9`).
+- **Previsualización real con YouTube / Shorts y MP4**: Las plantillas admiten enlaces reales de vídeo (`previewVideoUrl`, incluyendo YouTube Shorts / `youtube-nocookie.com` y vídeos directos MP4) que se reproducen automáticamente al pasar el cursor sobre la tarjeta.
+- **Guardar proyecto como plantilla**: Convierte cualquier secuencia propia en una plantilla reutilizable con su propia URL de vista previa.
 
 ---
 
-### 5. Motor de Renderizado y Exportación
+### 4. Sparta AI Unificado, Historial de Chats y Propuestas en 1 Clic
 
-Exporta tus creaciones con perfiles optimizados para cada plataforma o ajusta los parámetros avanzados a tu medida.
+![Chat unificado de Sparta AI con propuestas aplicables](docs/images/sparta-ai-chat.png)
 
-![Motor de Renderizado y Exportación](docs/images/export-engine-modal.png)
-
-- **Perfiles preconfigurados**:
-  - 🖥️ **1080p Full HD (Web / YouTube)**: 1920 × 1080 · 30 fps · 8 Mbps · Formato WebM/MP4.
-  - 📱 **1080p Vertical (TikTok / Reels / Shorts)**: 1080 × 1920 · 30 fps · 8 Mbps · Optimizado para móvil.
-  - 🎬 **4K Ultra HD (Master)**: 3840 × 2160 · 30 fps · 25 Mbps · Máxima definición para archivo y cine.
-  - ⚡ **720p HD Rápido (Borrador)**: 1280 × 720 · 30 fps · 4 Mbps · Render ultrarrápido para revisiones.
-  - 🎵 **Audio Master (Mixdown estéreo)**: WAV PCM 48 kHz 24/16-bit estéreo sin pérdidas.
-- **Telemetría técnica en vivo**: Indicadores en tiempo real de Duración, Resolución, Formato y Tamaño estimado de archivo.
-- **Ajustes avanzados**: Control manual de ancho, alto, cadencia (24 fps cinemático, 30 fps estándar, 60 fps fluido) y tasa de bits (bitrate de 1 a 50 Mbps).
+- **Un solo chat unificado y abierto por defecto en escritorio**: Interfaz editorial limpia construida con **shadcn AI Elements** (`Message`, `PromptInput`, `ModelSelector`, `ChainOfThought`, `Plan`, `Tool`, `Checkpoint`, `Queue` y `shimmer` al procesar).
+- **Historial de múltiples chats**: Botón de historial en el encabezado que despliega un cajón lateral con búsqueda de conversaciones, cambio rápido entre hilos, menú de 3 puntos y diálogo de confirmación para eliminar chats.
+- **Guía previa antes de crear**: Al pedir un vídeo o edición, el asistente analiza el proyecto real (resolución, fps, pistas, clips y transcripción) y genera un plan estructurado estrictamente con las herramientas de Sparta Video.
+- **Propuestas aplicables en 1 clic**: Tarjetas compactas de propuesta que aplican secuencias de subtítulos Pro, cortes, marcadores, compactado de huecos o ajustes directamente en la línea de tiempo con soporte de Deshacer (`Ctrl + Z`).
+- **Acciones rápidas integradas**: Acceso directo desde la barra de entrada a **Video IA**, **Audio / Voz IA** y **Transcripción y limpieza**.
 
 ---
 
-### 6. Copiloto IA y Herramientas Inteligentes
+### 5. Estudio de Vídeo IA Multi-Escena, Voz IA y Transcripción Whisper
 
-Automatiza tareas repetitivas de edición con el asistente integrado de Sparta Video.
-
-![Copiloto Sparta AI](docs/images/sparta-ai-copilot.png)
-
-- **Cerrar huecos / Compactar**: Elimina espacios vacíos entre clips en un solo clic.
-- **Auto-Marcadores**: Detecta puntos de corte y cambios de ritmo en el material.
-- **Mezcla IA**: Nivelación suave y balanceo de volumen automático entre pistas de diálogo y música de fondo.
-- **Reencuadre 9:16**: Adapta material horizontal a formato vertical con seguimiento del sujeto.
-- **Generador de Guiones y Escaletas**: Chat interactivo con contexto directo de la secuencia para redactar locuciones y propuestas de edición.
+- **Estudio de Vídeo IA (videos largos por escenas)**: Planifica y genera múltiples escenas encadenadas manteniendo continuidad visual (prompt de continuidad global, relación de aspecto, duración por escena y generación en lote) e inserta el resultado automáticamente en la línea de tiempo con marcadores por escena.
+- **Estudio de Voz y Audio IA**: Generación de locuciones y pistas de audio mediante proveedores compatibles (como ElevenLabs) listas para añadir a la pista de audio.
+- **Transcripción y limpieza local con Whisper**: Ejecución en Web Worker dedicado (`whisper.worker.ts`) con `@huggingface/transformers`, detección de idioma, segmentación gramatical sin palabras huérfanas y detección/recorte automático de silencios.
 
 ---
 
-### 7. Preferencias y Proveedores de IA
-
-Configura tu entorno de trabajo y conecta tus propios modelos de lenguaje y servicios de procesamiento.
+### 6. Proveedores de IA Multimodales y Preferencias
 
 <div align="center">
-  <img src="docs/images/preferences-workspace.png" width="48%" alt="Preferencias del Espacio de Trabajo" />
-  <img src="docs/images/ai-providers-config.png" width="48%" alt="Configuración de Proveedores IA" />
+  <img src="docs/images/preferences-workspace.jpg" width="48%" alt="Preferencias generales de Sparta Video en modo claro" />
+  <img src="docs/images/ai-providers-config.png" width="48%" alt="Configuración de proveedores de IA multimodales con Google Veo y logos SVGL" />
 </div>
 
-- **Almacenamiento Local Robusto**: Todo el contenido multimedia se guarda localmente en IndexedDB utilizando blobs optimizados para tiempos de carga inmediatos.
-- **Conectores de Proveedores IA**: Configura claves API para OpenAI, modelos compatibles con protocolo v1 o servicios locales sin dependencias cerradas.
-- **Distribución calibrable**: Ajusta el tamaño de la línea de tiempo, monitor e inspector con persistencia entre sesiones.
+- **Catálogo multimodal con identidades SVGL**: Conecta proveedores de texto, imagen, vídeo y voz en un solo lugar:
+  - **Vídeo IA**: Google Veo / Flow API, Fal.ai (Kling, Wan, Luma, Hailuo), Runway Gen-4 y Video Local (ComfyUI / Wan / LTX-Video).
+  - **Texto y Razonamiento**: Google Gemini, OpenAI, Anthropic, Groq, Mistral, DeepSeek, OpenRouter y modelos locales (LM Studio / Ollama).
+  - **Voz y Audio**: ElevenLabs y motores compatibles.
+- **Asignación por tarea**: Elige el modelo específico para Chat, Edición, Vídeo IA, Voz/Audio e Imagen, con prueba de conexión y almacenamiento seguro en el llavero del sistema operativo en escritorio.
+- **Preferencias de Apariencia y Almacenamiento**: Tema claro/oscuro, paletas de acento, idioma, autosave y control del espacio usado en almacenamiento local.
 
 ---
 
-## ⌨️ Atajos de Teclado
+### 7. Motor de Renderizado y Exportación
+
+- **Perfiles preconfigurados**:
+  - `1080p Full HD` (`1920 × 1080`, 30 fps)
+  - `1080p Vertical` (`1080 × 1920`, TikTok / Reels / Shorts)
+  - `4K Ultra HD` (`3840 × 2160`)
+  - `720p HD Rápido` (`1280 × 720`)
+  - `Audio Master WAV` (48 kHz estéreo)
+- **Ajustes avanzados**: Resolución manual, cadencia (`24`, `30`, `60` fps), tasa de bits y telemetría de progreso en tiempo real.
+
+---
+
+## Atajos de Teclado
 
 | Atajo | Acción |
 | :--- | :--- |
 | `Espacio` | Reproducir / Pausar secuencia |
 | `V` | Herramienta de Selección |
-| `C` | Herramienta de Cuchilla (Razor cut en el punto clicado) |
+| `C` | Herramienta de Cuchilla (corte en el punto clicado) |
 | `S` | Dividir clip activo en la posición del cabezal |
 | `M` | Añadir marcador en el cabezal |
 | `←` / `→` | Retroceder / Avanzar un fotograma |
@@ -195,71 +135,53 @@ Configura tu entorno de trabajo y conecta tus propios modelos de lenguaje y serv
 | `Ctrl + +` / `Ctrl + -` | Zoom in / Zoom out en la línea de tiempo |
 | `Ctrl + 0` | Encajar línea de tiempo al espacio disponible |
 | `Supr` / `Backspace` | Eliminar clip o marcador seleccionado |
-| `Alt + Supr` / `Alt + Backspace` | Borrar todos los subtítulos de la secuencia (con opción Deshacer) |
 
 ---
 
-## 🛠️ Arquitectura Técnica
+## Arquitectura Técnica
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS / Vanilla CSS optimizado para bajo consumo de GPU.
-- **Gestión de Estado**: Zustand con inmutabilidad estricta y sincronización reactiva de pistas, clips, keyframes y marcadores.
-- **Motor de Audio**: Web Audio API con mezcla multipista, decodificación local a 16 kHz para Whisper y renderizado a WAV PCM de 16 bits.
-- **Motor de IA Local**: `@huggingface/transformers` en Web Worker dedicado con cuantización ONNX Runtime Web.
-- **Exportación**: MediaRecorder API con soporte para WebM (VP9/Opus) y Canvas 2D renderizado cuadro a cuadro con interpolación Hermite cúbica.
-- **Pruebas y Calidad**: Vitest con jsdom (75/75 pruebas unitarias passing), ESLint con reglas estrictas.
+- **Interfaz y Diseño**: React 19, TypeScript, Tailwind CSS v4, **shadcn/ui** y **shadcn AI Elements** con tokens semánticos para modo claro y oscuro.
+- **Estado y Persistencia**: Zustand para el motor NLE (pistas, clips, keyframes, marcadores e historial deshacer/rehacer) + IndexedDB para proyectos, versiones, plantillas y medios.
+- **Escritorio Nativo**: Tauri v2 (Rust) con almacenamiento seguro de credenciales API y soporte de ejecución sin throttling.
+- **Audio y Transcripción Local**: Web Audio API y `@huggingface/transformers` en Web Worker dedicado.
+- **Renderizado**: Canvas 2D cuadro a cuadro + MediaRecorder API (WebM/MP4) y exportación WAV PCM.
+- **Validación**: TypeScript estricto, Zod para esquemas de operaciones IA/plantillas, ESLint y Vitest.
 
 ---
 
-## 💻 Instalación y Desarrollo
+## Instalación y Desarrollo
 
 ### Requisitos previos
 - **Node.js** v20 o superior
 - **npm** v10 o superior
+- Para compilar escritorio: **Rust** + toolchain de **Tauri v2**
 
-### Pasos de instalación
+### Comandos principales
 
-1. **Clonar el repositorio e instalar dependencias:**
-   ```bash
-   git clone https://github.com/tu-usuario/sparta-video.git
-   cd sparta-video
-   npm install
-   ```
+```bash
+# 1. Instalar dependencias
+npm install
 
-2. **Ejecutar en Modo Web (Navegador):**
-   ```bash
-   npm run dev
-   ```
-   Abre [http://localhost:5173](http://localhost:5173) en tu navegador.
+# 2. Ejecutar en Modo Web (navegador)
+npm run dev
 
-3. **Ejecutar en Modo Escritorio (Tauri / Rust):**
-   ```bash
-   npm run tauri:dev
-   ```
-   Abre la ventana nativa de Sparta Video sin dependencia de pestañas de navegador.
+# 3. Ejecutar en Modo Escritorio (Tauri v2)
+npm run tauri:dev
 
-4. **Compilar el instalador de escritorio para Windows:**
-   ```bash
-   npm run tauri:build
-   ```
-   Genera el instalador ejecutable `.msi` / `.exe` en `src-tauri/target/release/bundle/`.
+# 4. Compilar instalador de escritorio para Windows
+npm run tauri:build
 
-5. **Ejecutar pruebas unitarias automatizadas:**
-   ```bash
-   npm test
-   ```
+# 5. Verificar tipos, linter y pruebas
+npx tsc --noEmit
+npm run lint
+npm test
 
-6. **Verificar calidad de código y linter:**
-   ```bash
-   npm run lint
-   ```
-
-7. **Compilar la versión web de producción:**
-   ```bash
-   npm run build
-   ```
+# 6. Compilar versión web de producción
+npm run build
+```
 
 ---
 
 <div align="center">
-  <sub>Desarrollado con pasión para creadores y editores de contenido de alto calibre.</sub>
+  <sub>Sparta Video — Edición no lineal moderna con flujos reales de IA local y en la nube.</sub>
 </div>

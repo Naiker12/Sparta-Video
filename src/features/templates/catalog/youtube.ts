@@ -1,4 +1,4 @@
-import type { SpartaTemplate } from '../domain/template.types'
+﻿import type { SpartaTemplate } from '../domain/template.types'
 
 export const YOUTUBE_TEMPLATES: SpartaTemplate[] = [
   {
@@ -8,6 +8,7 @@ export const YOUTUBE_TEMPLATES: SpartaTemplate[] = [
     category: 'youtube',
     format: '16:9',
     durationSeconds: 15,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=a8G5J7mD2KQ',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -72,6 +73,7 @@ export const YOUTUBE_TEMPLATES: SpartaTemplate[] = [
     category: 'youtube',
     format: '16:9',
     durationSeconds: 20,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=afTDCApgYyQ',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -136,6 +138,7 @@ export const YOUTUBE_TEMPLATES: SpartaTemplate[] = [
     category: 'youtube',
     format: '16:9',
     durationSeconds: 60,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=bTHVajM_SJ0',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -217,6 +220,7 @@ export const YOUTUBE_TEMPLATES: SpartaTemplate[] = [
     category: 'youtube',
     format: '16:9',
     durationSeconds: 45,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=4rydHx2hs1s',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [

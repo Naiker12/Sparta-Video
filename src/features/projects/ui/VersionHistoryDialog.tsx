@@ -106,15 +106,15 @@ export function VersionHistoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl bg-[#16181f] border border-[#2a2e3a] p-0 text-white overflow-hidden shadow-2xl rounded-2xl">
+      <DialogContent className="sm:max-w-xl border-border bg-card p-0 text-foreground overflow-hidden shadow-2xl rounded-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[#252936] bg-[#121419]">
+        <div className="flex items-center justify-between border-b border-border/80 bg-secondary/35 p-5">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
+            <div className="flex size-9 items-center justify-center rounded-xl border border-primary/30 bg-primary/15 text-primary">
               <History size={18} />
             </div>
             <div>
-              <DialogTitle className="text-sm font-bold text-white flex items-center gap-2">
+              <DialogTitle className="flex items-center gap-2 text-sm font-bold text-foreground">
                 {t('Historial de versiones', 'Version History')}
                 <span className="text-[11px] font-normal text-muted-foreground">({projectName})</span>
               </DialogTitle>

@@ -6,15 +6,20 @@ import { NewProjectDialog } from '../features/projects/ui/NewProjectDialog'
 const App = lazy(() => import('../App').then((m) => ({ default: m.App })))
 import { defaultProjectRepository } from '../features/projects/infrastructure/idb-project-repository'
 import { defaultProjectService } from '../features/projects/application/project-service'
+import type { ProjectPresetFormat } from '../features/projects/domain/project-factory'
+import type { ProjectRecord } from '../features/projects/domain/project.types'
 import { ProjectAutosave } from '../features/projects/application/autosave'
 import { getPersistable, setProjectSaveStatus, useEditorStore } from '../features/editor/editor-store'
 import { generateProjectCover } from '../features/projects/application/cover-capture'
 import { PreferencesSheet } from '../features/editor/components/PreferencesSheet'
 import { t, useLanguage } from '../shared/i18n/locale'
+import { useAppearancePreferences } from '../features/editor/services/appearance-preferences'
 import { toast } from '../shared/ui/toast-service'
+import { EditorBootSkeleton } from '../shared/ui/loading-state'
 
 export function AppRoot() {
   useLanguage()
+  useAppearancePreferences()
   const view = useAppShellStore((state) => state.view)
   const currentProjectId = useAppShellStore((state) => state.currentProjectId)
   const openProjectAction = useAppShellStore((state) => state.openProject)
@@ -82,6 +87,20 @@ export function AppRoot() {
     }
   }, [view, currentProjectId])
 
+  const openProjectRecord = (record: ProjectRecord) => {
+    useEditorStore.getState().loadProject(record.state)
+
+    if (record.workspace) {
+      useEditorStore.setState({
+        playhead: record.workspace.playhead ?? 0,
+        zoom: record.workspace.zoom ?? 1,
+        selectedClipId: record.workspace.selectedClipId ?? '',
+      })
+    }
+
+    openProjectAction(record.id)
+  }
+
   const handleOpenProject = async (id: string) => {
     try {
       const record = await defaultProjectRepository.getProject(id)
@@ -90,17 +109,7 @@ export function AppRoot() {
         return
       }
 
-      useEditorStore.getState().loadProject(record.state)
-
-      if (record.workspace) {
-        useEditorStore.setState({
-          playhead: record.workspace.playhead ?? 0,
-          zoom: record.workspace.zoom ?? 1,
-          selectedClipId: record.workspace.selectedClipId ?? '',
-        })
-      }
-
-      openProjectAction(id)
+      openProjectRecord(record)
     } catch {
       toast.error(t('Error al cargar proyecto', 'Error loading project'))
     }
@@ -128,13 +137,18 @@ export function AppRoot() {
 
   const handleCreateNewProject = async (options: {
     name: string
-    format: '16:9' | '9:16' | '1:1' | '4:5' | '21:9'
+    format: ProjectPresetFormat
+    customResolution?: { width: number; height: number }
     fps: number
   }) => {
     const createToast = toast.loading(t('Creando proyecto…', 'Creating project…'))
     try {
       if (autosaveRef.current) {
-        await autosaveRef.current.flush()
+        try {
+          await autosaveRef.current.flush()
+        } catch {
+          /* do not block creating a new project if previous autosave failed */
+        }
       }
 
       const project = await defaultProjectService.createProject(options)
@@ -142,7 +156,7 @@ export function AppRoot() {
         id: createToast,
         description: project.state.projectName,
       })
-      await handleOpenProject(project.id)
+      openProjectRecord(project)
     } catch {
       toast.error(t('No se pudo guardar el proyecto', 'Could not save the project'), { id: createToast })
     }
@@ -150,14 +164,7 @@ export function AppRoot() {
 
   if (view === 'editor') {
     return (
-      <Suspense
-        fallback={
-          <div className="w-full h-screen bg-[#0e1015] flex flex-col items-center justify-center text-muted-foreground gap-3 select-none">
-            <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-mono tracking-wider">{t('Cargando editor…', 'Loading editor…')}</span>
-          </div>
-        }
-      >
+      <Suspense fallback={<EditorBootSkeleton />}>
         <App
           onGoHome={() => void handleGoHome()}
           onNewProjectRequest={() => setNewProjectDialogOpen(true)}
@@ -165,7 +172,7 @@ export function AppRoot() {
         <NewProjectDialog
           open={newProjectDialogOpen}
           onOpenChange={setNewProjectDialogOpen}
-          onCreate={(opts) => void handleCreateNewProject(opts)}
+          onCreate={(opts) => handleCreateNewProject(opts)}
         />
       </Suspense>
     )
@@ -175,6 +182,7 @@ export function AppRoot() {
     <>
       <HomeScreen
         onOpenProject={(id) => void handleOpenProject(id)}
+        onOpenProjectRecord={openProjectRecord}
         onOpenPreferences={() => setPreferencesOpen(true)}
       />
       {preferencesOpen && (

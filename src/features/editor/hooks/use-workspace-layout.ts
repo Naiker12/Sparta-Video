@@ -125,8 +125,13 @@ export function useWorkspaceLayout() {
 
   useEffect(() => {
     const panel = assistantPanelRef.current
-    if (panel) setChatOpen(!panel.isCollapsed())
-  }, [assistantPanelRef])
+    if (panel && panel.isCollapsed() && window.innerWidth >= 820) {
+      appWorkspaceGroupRef.current?.setLayout({ editor: 76, assistant: 24 })
+      setChatOpen(true)
+    } else if (panel) {
+      setChatOpen(!panel.isCollapsed())
+    }
+  }, [assistantPanelRef, appWorkspaceGroupRef])
 
   const toggleAssistant = () => {
     if (!chatOpen) {
@@ -163,7 +168,7 @@ export function useWorkspaceLayout() {
 
   useEffect(() => {
     const compactLayout = () => {
-      if (window.innerWidth >= 1100) return
+      if (window.innerWidth >= 820) return
       if (assistantPanelRef.current && !assistantPanelRef.current.isCollapsed()) {
         assistantPanelRef.current.collapse()
       }

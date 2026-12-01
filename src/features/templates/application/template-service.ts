@@ -92,6 +92,7 @@ export class TemplateService {
       name: string
       description: string
       category: TemplateCategory
+      previewVideoUrl?: string
       slots?: TemplateSlot[]
     },
   ): Promise<SpartaTemplate> {
@@ -117,6 +118,7 @@ export class TemplateService {
       category: options.category,
       format,
       durationSeconds: Math.ceil(durationSeconds),
+      previewVideoUrl: options.previewVideoUrl?.trim() || undefined,
       isBuiltIn: false,
       createdAt: new Date().toISOString(),
       slots: options.slots || [],

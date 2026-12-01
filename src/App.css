@@ -2160,7 +2160,7 @@
 }
 
 .assistant-mode-tabs-inner.has-audio-tab {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .assistant-mode-tabs button {
@@ -2337,17 +2337,17 @@
 .chat-compose {
   margin: 0 10px 10px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 12px;
   transition: all 0.15s ease;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
 }
 
 .chat-compose:focus-within {
-  border-color: rgba(56, 189, 248, 0.4);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 4px 12px rgba(0, 0, 0, 0.3);
-  background: rgba(255, 255, 255, 0.04);
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent), var(--shadow-md);
+  background: var(--card);
 }
 
 .chat-compose textarea {
@@ -2445,25 +2445,30 @@
 }
 .assistant-model-controls select {
   width: 100%;
-  height: 26px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
   padding: 0 8px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #f1f5f9;
+  background: var(--input);
+  color: var(--foreground);
   font: inherit;
   font-size: 11px;
+  font-weight: 500;
   outline: none;
   cursor: pointer;
   transition: all 0.15s ease;
 }
+.assistant-model-controls select option {
+  background: var(--popover);
+  color: var(--foreground);
+}
 .assistant-model-controls select:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: var(--input-hover);
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
 }
 .assistant-model-controls select:focus-visible {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 1px #38bdf8;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 .assistant-chat-message { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; max-width: 100%; scroll-margin-top: 12px; }
 .assistant-chat-message.user { justify-content: flex-end; }

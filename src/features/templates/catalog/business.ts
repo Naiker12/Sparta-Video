@@ -1,4 +1,4 @@
-import type { SpartaTemplate } from '../domain/template.types'
+﻿import type { SpartaTemplate } from '../domain/template.types'
 
 export const BUSINESS_TEMPLATES: SpartaTemplate[] = [
   {
@@ -8,6 +8,7 @@ export const BUSINESS_TEMPLATES: SpartaTemplate[] = [
     category: 'business',
     format: '9:16',
     durationSeconds: 15,
+    previewVideoUrl: 'https://youtube.com/shorts/sQTVrP4HyqU',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -89,6 +90,7 @@ export const BUSINESS_TEMPLATES: SpartaTemplate[] = [
     category: 'business',
     format: '16:9',
     durationSeconds: 30,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=8pKw42L__So',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -170,6 +172,7 @@ export const BUSINESS_TEMPLATES: SpartaTemplate[] = [
     category: 'business',
     format: '9:16',
     durationSeconds: 20,
+    previewVideoUrl: 'https://youtube.com/shorts/-tJnkjybZFY',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -234,6 +237,7 @@ export const BUSINESS_TEMPLATES: SpartaTemplate[] = [
     category: 'business',
     format: '1:1',
     durationSeconds: 15,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=241YmDWRLNY',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [

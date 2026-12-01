@@ -7,6 +7,9 @@ import { TemplateCard } from './TemplateCard'
 import { t } from '../../../shared/i18n/locale'
 import { toast } from '../../../shared/ui/toast-service'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../shared/ui/dialog'
+import { Button } from '../../../shared/ui/button'
+import { Input } from '../../../shared/ui/input'
+import { Spinner } from '../../../shared/ui/spinner'
 
 interface TemplateGalleryProps {
   onOpenProject: (id: string) => void
@@ -133,17 +136,17 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-[#0e1014] p-6 text-foreground">
+    <div className="flex h-full flex-col overflow-hidden bg-background p-6 text-foreground">
       {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#232733]">
+      <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2">
-            <LayoutTemplate className="text-primary size-5" />
-            <h1 className="text-xl font-bold tracking-tight text-white">
+            <LayoutTemplate className="size-5 text-primary" />
+            <h1 className="text-xl font-bold tracking-tight text-foreground">
               {t('Galería de Plantillas', 'Template Gallery')}
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="mt-1 text-xs text-muted-foreground">
             {t(
               'Inicia tus proyectos en segundos con estructuras narrativas y formatos probados.',
               'Kickstart your projects in seconds with proven narrative structures and formats.',
@@ -154,19 +157,19 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
         <div className="flex items-center gap-3">
           {/* Search Bar */}
           <div className="relative w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-white/40" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Buscar plantilla…', 'Search template…')}
-              className="h-9 w-full rounded-full border border-white/10 bg-[#161820] pl-8 pr-7 text-xs text-white placeholder:text-white/35 outline-none focus:border-primary/50 focus:bg-[#1a1d26]"
+              className="h-9 w-full rounded-full border border-border bg-input pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/60 focus:ring-1 focus:ring-ring"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X size={13} />
               </button>
@@ -174,14 +177,16 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
           </div>
 
           {onClose && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={onClose}
-              className="p-2 text-muted-foreground hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              className="rounded-full"
               title={t('Cerrar galería', 'Close gallery')}
             >
               <X size={18} />
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -197,10 +202,10 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
                 key={c.id}
                 type="button"
                 onClick={() => setSelectedCategory(c.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-primary text-black font-semibold shadow-xs'
-                    : 'bg-[#181a24] text-muted-foreground hover:bg-[#202330] hover:text-white'
+                    ? 'border-primary bg-primary font-semibold text-primary-foreground shadow-xs'
+                    : 'border-border/80 bg-card text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 {c.label}
@@ -212,7 +217,7 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
         {/* Format Select */}
         <div className="flex items-center gap-1.5">
           <Filter size={13} className="text-muted-foreground" />
-          <div className="flex items-center rounded-lg bg-[#14161f] border border-[#232733] p-0.5">
+          <div className="flex items-center rounded-lg border border-border bg-secondary/50 p-0.5">
             {formats.map((f) => (
               <button
                 key={f.id}
@@ -220,8 +225,8 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
                 onClick={() => setSelectedFormat(f.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   selectedFormat === f.id
-                    ? 'bg-primary/20 text-primary font-semibold'
-                    : 'text-muted-foreground hover:text-white'
+                    ? 'bg-card font-semibold text-primary shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {f.label}
@@ -234,23 +239,23 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
       {/* Grid of Templates */}
       <div className="flex-1 overflow-y-auto pr-1">
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 py-4">
+          <div className="grid grid-cols-1 gap-4 py-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="h-64 rounded-2xl bg-[#14161f] animate-pulse border border-[#232733]" />
+              <div key={n} className="h-64 animate-pulse rounded-2xl border border-border bg-card" />
             ))}
           </div>
         ) : filteredTemplates.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 text-center">
-            <LayoutTemplate size={32} className="text-muted-foreground/40 mb-2" />
-            <p className="text-sm font-medium text-white/70">
+          <div className="flex h-64 flex-col items-center justify-center text-center">
+            <LayoutTemplate size={32} className="mb-2 text-muted-foreground/40" />
+            <p className="text-sm font-medium text-foreground">
               {t('No se encontraron plantillas', 'No templates found')}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="mt-1 text-xs text-muted-foreground">
               {t('Prueba ajustando los filtros de categoría o búsqueda.', 'Try adjusting the search or category filters.')}
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 py-2 pb-12">
+          <div className="grid grid-cols-1 gap-4 py-2 pb-12 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredTemplates.map((template) => (
               <TemplateCard
                 key={template.id}
@@ -265,8 +270,8 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
       {/* Template Quick Customization & Creation Dialog */}
       {activeTemplate && (
         <Dialog open={!!activeTemplate} onOpenChange={(open) => !open && setActiveTemplate(null)}>
-          <DialogContent className="max-w-md bg-[#13151b] border-[#252936] text-white p-6 rounded-2xl">
-            <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
+          <DialogContent className="max-w-md rounded-2xl border-border bg-card p-6 text-foreground">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
               <LayoutTemplate size={16} className="text-primary" />
               <span>{activeTemplate.name}</span>
             </DialogTitle>
@@ -274,40 +279,40 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
               {activeTemplate.description}
             </DialogDescription>
 
-            <div className="space-y-4 my-4">
+            <div className="my-4 space-y-4">
               <div>
-                <label className="text-xs font-semibold text-white/80 block mb-1.5">
+                <label className="mb-1.5 block text-xs font-semibold text-foreground/90">
                   {t('Nombre del proyecto', 'Project Name')}
                 </label>
-                <input
+                <Input
                   type="text"
                   value={customProjectName}
                   onChange={(e) => setCustomProjectName(e.target.value)}
-                  className="w-full h-9 rounded-xl border border-white/10 bg-[#1c1f2a] px-3 text-xs text-white outline-none focus:border-primary/50"
+                  className="h-9 rounded-xl px-3 font-sans text-xs"
                 />
               </div>
 
               {activeTemplate.slots.length > 0 && (
-                <div className="space-y-3 pt-2 border-t border-white/5">
-                  <span className="text-[11px] font-semibold text-primary uppercase tracking-wider block">
+                <div className="space-y-3 border-t border-border/70 pt-2">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-primary">
                     {t('Personalizar textos iniciales (opcional)', 'Customize Initial Texts (Optional)')}
                   </span>
-                  <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                  <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
                     {activeTemplate.slots
                       .filter((s) => s.type === 'text')
                       .map((slot) => (
                         <div key={slot.id}>
-                          <span className="text-[11px] text-muted-foreground block mb-1">
+                          <span className="mb-1 block text-[11px] text-muted-foreground">
                             {slot.label}
                           </span>
-                          <input
+                          <Input
                             type="text"
                             value={slotValues[slot.id] ?? ''}
                             onChange={(e) =>
                               setSlotValues((prev) => ({ ...prev, [slot.id]: e.target.value }))
                             }
                             placeholder={slot.defaultText}
-                            className="w-full h-8 rounded-lg border border-white/10 bg-[#181a24] px-2.5 text-xs text-white outline-none focus:border-primary/40"
+                            className="h-8 rounded-lg px-2.5 font-sans text-xs"
                           />
                         </div>
                       ))}
@@ -316,22 +321,29 @@ export function TemplateGallery({ onOpenProject, onClose }: TemplateGalleryProps
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/5">
-              <button
+            <div className="flex items-center justify-end gap-2 border-t border-border/70 pt-3">
+              <Button
                 type="button"
+                variant="ghost"
+                size="default"
                 onClick={() => setActiveTemplate(null)}
-                className="px-3.5 py-1.5 rounded-xl border border-white/10 text-xs font-medium text-white/70 hover:bg-white/5 transition-colors cursor-pointer"
+                className="rounded-xl"
               >
                 {t('Cancelar', 'Cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="primary"
+                size="default"
                 disabled={creating}
                 onClick={() => void handleCreateFromActiveTemplate()}
-                className="px-4 py-1.5 rounded-xl bg-primary text-black text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer shadow-md shadow-primary/20"
+                className="gap-1.5 rounded-xl"
               >
-                {creating ? t('Creando…', 'Creating…') : t('Crear proyecto', 'Create Project')}
-              </button>
+                {creating && <Spinner className="size-3 text-primary-foreground" />}
+                <span className={creating ? 'shimmer' : undefined}>
+                  {creating ? t('Creando…', 'Creating…') : t('Crear proyecto', 'Create Project')}
+                </span>
+              </Button>
             </div>
           </DialogContent>
         </Dialog>

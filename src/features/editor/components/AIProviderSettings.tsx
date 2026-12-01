@@ -1,28 +1,121 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bot, Check, CircleAlert, Cpu, KeyRound, LoaderCircle, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Clapperboard,
+  Cpu,
+  FileText,
+  Image as ImageIcon,
+  KeyRound,
+  Mic2,
+  Music2,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { t } from '../../../shared/i18n/locale'
+import { Badge } from '../../../shared/ui/badge'
+import { Button } from '../../../shared/ui/button'
+import { Card, CardContent } from '../../../shared/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../shared/ui/dialog'
+import { Input } from '../../../shared/ui/input'
+import { ProviderLogo } from '../../../shared/ui/provider-logos'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select'
+import { Spinner } from '../../../shared/ui/spinner'
 import { toast } from '../../../shared/ui/toast-service'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import {
-  AI_TASKS, discoverModels, forgetSessionKey, getSessionKey, hasSessionKey, makeProviderId, providerKinds, readProviderRegistry,
-  setSessionKey, writeProviderRegistry, type AIModel, type AITask, type ModelCapability, type ProviderKind,
-  type ProviderProfile, type ProviderRegistry,
+  AI_TASKS,
+  PROVIDER_ALLOWED_CAPABILITIES,
+  discoverModels,
+  forgetSessionKey,
+  getSessionKey,
+  hasSessionKey,
+  makeProviderId,
+  providerKinds,
+  readProviderRegistry,
+  sanitizeAndAutoAssignRegistry,
+  setSessionKey,
+  writeProviderRegistry,
+  type AIModel,
+  type AITask,
+  type ModelCapability,
+  type ProviderKind,
+  type ProviderProfile,
+  type ProviderRegistry,
 } from '../services/ai-provider-registry'
 import { AI_PREFS_EVENT, AI_PREFS_KEY } from '../services/ai-preferences'
 
 const taskNames: Record<AITask, [string, string]> = {
-  text: ['Guion y análisis', 'Script and analysis'], image: ['Imágenes', 'Images'], video: ['Video', 'Video'],
-  voice: ['Voz y narración', 'Voice and narration'], audio: ['Música y efectos', 'Music and effects'],
+  text: ['Guion y análisis', 'Script and analysis'],
+  image: ['Imágenes', 'Images'],
+  video: ['Video', 'Video'],
+  voice: ['Voz y narración', 'Voice and narration'],
+  audio: ['Música y efectos', 'Music and effects'],
 }
+
+const taskIcons: Record<AITask, typeof FileText> = {
+  text: FileText,
+  image: ImageIcon,
+  video: Clapperboard,
+  voice: Mic2,
+  audio: Music2,
+}
+
+const recommendedKindForTask: Record<AITask, ProviderKind> = {
+  text: 'compatible',
+  image: 'gemini',
+  video: 'veo',
+  voice: 'elevenlabs',
+  audio: 'elevenlabs',
+}
+
 const capabilityNames: Record<ModelCapability, [string, string]> = {
-  text: ['Texto', 'Text'], image: ['Imagen', 'Image'], video: ['Video', 'Video'], voice: ['Voz', 'Speech'], audio: ['Audio', 'Audio'], transcription: ['Transcripción', 'Transcription'],
+  text: ['Texto', 'Text'],
+  image: ['Imagen', 'Image'],
+  video: ['Video', 'Video'],
+  voice: ['Voz', 'Speech'],
+  audio: ['Audio', 'Audio'],
+  transcription: ['Transcripción', 'Transcription'],
 }
-const taskCapability: Record<AITask, ModelCapability> = { text: 'text', image: 'image', video: 'video', voice: 'voice', audio: 'audio' }
+
+const taskCapability: Record<AITask, ModelCapability> = {
+  text: 'text',
+  image: 'image',
+  video: 'video',
+  voice: 'voice',
+  audio: 'audio',
+}
+
 const localProviderPresets = [
-  { name: 'Ollama', baseUrl: 'http://localhost:11434/v1', detail: 'Modelos locales con Ollama' },
-  { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1', detail: 'Servidor local OpenAI compatible' },
+  { name: 'Ollama', baseUrl: 'http://localhost:11434/v1', detail: 'Modelos locales con Ollama', kind: 'compatible' as ProviderKind },
+  { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1', detail: 'Servidor local OpenAI compatible', kind: 'compatible' as ProviderKind },
+  { name: 'ComfyUI / Wan Local', baseUrl: 'http://localhost:8188', detail: 'Servidor local de video (Wan 2.1, LTX-Video)', kind: 'video_local' as ProviderKind },
+  { name: 'Video API Local', baseUrl: 'http://localhost:8000/v1', detail: 'Endpoint local /videos/generations', kind: 'video_local' as ProviderKind },
 ]
+
+const multimodalCatalog: {
+  kind: ProviderKind
+  title: string
+  subtitle: [string, string]
+  tags: AITask[]
+  local?: boolean
+}[] = [
+  { kind: 'veo', title: 'Google Veo / Flow', subtitle: ['Video IA de Google', 'Google AI Video'], tags: ['video'] },
+  { kind: 'fal', title: 'Fal.ai (Kling · Wan · Luma)', subtitle: ['Video e imágenes en nube', 'Cloud video & image'], tags: ['video', 'image'] },
+  { kind: 'runway', title: 'Runway Gen-4', subtitle: ['Video cinematográfico', 'Cinematic video'], tags: ['video'] },
+  { kind: 'video_local', title: 'Video Local (Wan / LTX)', subtitle: ['ComfyUI o servidor local', 'ComfyUI or local server'], tags: ['video'], local: true },
+  { kind: 'elevenlabs', title: 'ElevenLabs', subtitle: ['Voz neural y efectos SFX', 'Neural voice & SFX'], tags: ['voice', 'audio'] },
+  { kind: 'gemini', title: 'Google Gemini', subtitle: ['Texto, imagen y Veo', 'Text, image & Veo'], tags: ['text', 'image', 'video'] },
+  { kind: 'openai', title: 'OpenAI', subtitle: ['GPT, imágenes y voz', 'GPT, images & voice'], tags: ['text', 'image', 'voice'] },
+  { kind: 'compatible', title: 'IA Local (LM Studio / Ollama)', subtitle: ['Guion y análisis local', 'Local script & analysis'], tags: ['text'], local: true },
+]
+
+const UNASSIGNED_VALUE = '__unassigned__'
 const modelKey = (providerId: string, modelId: string) => `${providerId}::${modelId}`
 const splitModelKey = (value: string) => {
   const index = value.indexOf('::')
@@ -37,7 +130,7 @@ export function AIProviderSettings() {
   const [registry, setRegistry] = useState<ProviderRegistry>(readProviderRegistry)
   const [editing, setEditing] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [kind, setKind] = useState<ProviderKind>('openai')
+  const [kind, setKind] = useState<ProviderKind>('veo')
   const [name, setName] = useState('')
   const [baseUrl, setBaseUrl] = useState(providerKinds[0].defaultUrl)
   const [apiKey, setApiKey] = useState('')
@@ -45,7 +138,20 @@ export function AIProviderSettings() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const selectedKind = providerKinds.find((provider) => provider.id === kind)!
+  const [catalogOpen, setCatalogOpen] = useState(() => readProviderRegistry().profiles.length === 0)
+  const [catalogFilter, setCatalogFilter] = useState<'all' | AITask | 'local'>('all')
+  const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({})
+  const selectedKind = providerKinds.find((provider) => provider.id === kind) ?? providerKinds[0]
+
+  const filteredCatalog = useMemo(() => {
+    if (catalogFilter === 'all') return multimodalCatalog
+    if (catalogFilter === 'local') return multimodalCatalog.filter((item) => item.local)
+    return multimodalCatalog.filter((item) => item.tags.includes(catalogFilter))
+  }, [catalogFilter])
+
+  const toggleProviderModels = (profileId: string) => {
+    setExpandedProviders((prev) => ({ ...prev, [profileId]: !prev[profileId] }))
+  }
 
   useEffect(() => {
     if (!isTauri()) return
@@ -68,14 +174,16 @@ export function AIProviderSettings() {
   }, [])
 
   const modelOptions = useMemo(() => registry.profiles.flatMap((profile) => profile.models.map((model) => ({
-    value: modelKey(profile.id, model.id), label: `${profile.name} · ${model.name}`,
+    value: modelKey(profile.id, model.id),
+    label: `${profile.name} · ${model.name}`,
   }))), [registry.profiles])
 
   const commit = (next: ProviderRegistry) => {
     try {
-      writeProviderRegistry(next)
-      setRegistry(next)
-      try { window.localStorage.setItem(AI_PREFS_KEY, JSON.stringify(next.assignments)) } catch { /* registry remains the source of truth */ }
+      const sanitized = sanitizeAndAutoAssignRegistry(next)
+      writeProviderRegistry(sanitized)
+      setRegistry(sanitized)
+      try { window.localStorage.setItem(AI_PREFS_KEY, JSON.stringify(sanitized.assignments)) } catch { /* registry remains source of truth */ }
       window.dispatchEvent(new CustomEvent(AI_PREFS_EVENT))
       setNotice(t('Configuración guardada en este equipo.', 'Configuration saved on this device.'))
       window.setTimeout(() => setNotice(''), 2800)
@@ -86,14 +194,31 @@ export function AIProviderSettings() {
     }
   }
 
-  const startNew = () => {
-    setEditingId(null); setKind('openai'); setName(''); setBaseUrl(providerKinds[0].defaultUrl)
-    setApiKey(''); setLoadedModels([]); setError(''); setNotice(''); setEditing(true)
+  const openQuickConnect = (nextKind: ProviderKind) => {
+    const provider = providerKinds.find((item) => item.id === nextKind) ?? providerKinds[0]
+    setEditingId(null)
+    setKind(nextKind)
+    setBaseUrl(provider.defaultUrl)
+    setName(nextKind === 'compatible' ? 'LM Studio' : provider.name)
+    setApiKey('')
+    setLoadedModels([])
+    setError('')
+    setNotice('')
+    setEditing(true)
   }
 
+  const startNew = () => openQuickConnect('veo')
+
   const startEdit = (profile: ProviderProfile) => {
-    setEditingId(profile.id); setKind(profile.kind); setName(profile.name); setBaseUrl(profile.baseUrl)
-    setApiKey(''); setLoadedModels(profile.models); setError(''); setNotice(''); setEditing(true)
+    setEditingId(profile.id)
+    setKind(profile.kind)
+    setName(profile.name)
+    setBaseUrl(profile.baseUrl)
+    setApiKey('')
+    setLoadedModels(profile.models)
+    setError('')
+    setNotice('')
+    setEditing(true)
   }
 
   const cancelEdit = () => {
@@ -102,17 +227,20 @@ export function AIProviderSettings() {
   }
 
   const chooseKind = (nextKind: ProviderKind) => {
-    if (editingId && !registry.profiles.some((profile) => profile.id === editingId)) forgetSessionKey(editingId)
-    if (editingId && !registry.profiles.some((profile) => profile.id === editingId)) setEditingId(null)
+    if (editingId && !registry.profiles.some((profile) => profile.id === editingId)) {
+      forgetSessionKey(editingId)
+      setEditingId(null)
+    }
     setKind(nextKind)
-    const provider = providerKinds.find((item) => item.id === nextKind)!
+    const provider = providerKinds.find((item) => item.id === nextKind) ?? providerKinds[0]
     setBaseUrl(provider.defaultUrl)
     setName(nextKind === 'compatible' ? 'Ollama' : provider.name)
     setLoadedModels([])
   }
 
   const loadModels = async () => {
-    setError(''); setNotice('')
+    setError('')
+    setNotice('')
     const savedProfile = editingId ? registry.profiles.find((profile) => profile.id === editingId) : undefined
     const endpointChanged = savedProfile && (savedProfile.kind !== kind || savedProfile.baseUrl.replace(/\/+$/, '') !== baseUrl.replace(/\/+$/, ''))
     if (selectedKind.keyRequired && !apiKey && !(editingId && (hasSessionKey(editingId) || (isTauri() && !endpointChanged)))) {
@@ -124,7 +252,8 @@ export function AIProviderSettings() {
       return
     }
     try { new URL(baseUrl) } catch {
-      setError(t('La URL base no es válida.', 'The base URL is invalid.')); return
+      setError(t('La URL base no es válida.', 'The base URL is invalid.'))
+      return
     }
     setLoading(true)
     const id = editingId ?? makeProviderId()
@@ -149,12 +278,15 @@ export function AIProviderSettings() {
             ? t('El proveedor tardó demasiado en responder.', 'The provider took too long to respond.')
             : t('No se pudieron cargar los modelos. Verifica la clave, la URL y los permisos de la cuenta.', 'Could not load models. Check the key, URL, and account permissions.')
       setError(message)
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
   const toggleCapability = (modelId: string, capability: ModelCapability) => {
     setLoadedModels((models) => models.map((model) => model.id !== modelId ? model : {
-      ...model, capabilities: model.capabilities.includes(capability)
+      ...model,
+      capabilities: model.capabilities.includes(capability)
         ? model.capabilities.filter((item) => item !== capability)
         : [...model.capabilities, capability],
     }))
@@ -164,12 +296,21 @@ export function AIProviderSettings() {
     const id = editingId ?? makeProviderId()
     if (isTauri() && apiKey) {
       try { await invoke('store_provider_api_key', { profileId: id, apiKey }) }
-      catch (reason) { setError(typeof reason === 'string' ? reason : t('No se pudo guardar la clave en el llavero de Windows.', 'Could not store the key in the Windows Credential Manager.')); return }
+      catch (reason) {
+        setError(typeof reason === 'string' ? reason : t('No se pudo guardar la clave en el llavero de Windows.', 'Could not store the key in the Windows Credential Manager.'))
+        return
+      }
     }
     const previousProfile = registry.profiles.find((item) => item.id === id)
     const profile: ProviderProfile = {
-      id, kind, name: name.trim() || selectedKind.name, baseUrl: baseUrl.replace(/\/+$/, ''), status: 'connected', models: loadedModels,
-      keyConfigured: isTauri() ? Boolean(apiKey || previousProfile?.keyConfigured || (editingId && selectedKind.keyRequired)) : false, lastChecked: new Date().toISOString(),
+      id,
+      kind,
+      name: name.trim() || selectedKind.name,
+      baseUrl: baseUrl.replace(/\/+$/, ''),
+      status: 'connected',
+      models: loadedModels,
+      keyConfigured: isTauri() ? Boolean(apiKey || previousProfile?.keyConfigured || (editingId && selectedKind.keyRequired)) : false,
+      lastChecked: new Date().toISOString(),
     }
     const profiles = [...registry.profiles.filter((item) => item.id !== id), profile]
     const assignments = { ...registry.assignments }
@@ -183,26 +324,44 @@ export function AIProviderSettings() {
     if (commit({ profiles, assignments })) {
       if (isTauri() && apiKey) forgetSessionKey(id)
       setEditing(false)
-      toast.success(t('Proveedor guardado', 'Provider saved'), { description: `${profile.name} · ${t(`${loadedModels.length} modelos`, `${loadedModels.length} models`)}` })
+      toast.success(t('Proveedor guardado', 'Provider saved'), {
+        description: `${profile.name} · ${t(`${loadedModels.length} modelos`, `${loadedModels.length} models`)}`,
+      })
     }
   }
 
   const removeProvider = async (profile: ProviderProfile) => {
     if (isTauri()) {
       try { await invoke('delete_provider_api_key', { profileId: profile.id }) }
-      catch (reason) { setError(typeof reason === 'string' ? reason : t('No se pudo quitar la clave del llavero.', 'Could not remove the key from the system credential store.')); return }
+      catch (reason) {
+        setError(typeof reason === 'string' ? reason : t('No se pudo quitar la clave del llavero.', 'Could not remove the key from the system credential store.'))
+        return
+      }
     }
     forgetSessionKey(profile.id)
     const assignments = { ...registry.assignments }
     for (const task of AI_TASKS) if (splitModelKey(assignments[task] ?? '')[0] === profile.id) delete assignments[task]
-    if (commit({ profiles: registry.profiles.filter((item) => item.id !== profile.id), assignments })) toast.info(t('Proveedor eliminado', 'Provider removed'), { description: profile.name })
+    if (commit({ profiles: registry.profiles.filter((item) => item.id !== profile.id), assignments })) {
+      toast.info(t('Proveedor eliminado', 'Provider removed'), { description: profile.name })
+    }
   }
 
-  const updateTask = (task: AITask, value: string) => commit({ ...registry, assignments: { ...registry.assignments, [task]: value } })
+  const updateTask = (task: AITask, value: string) => {
+    const nextAssignments = { ...registry.assignments }
+    if (!value || value === UNASSIGNED_VALUE) {
+      delete nextAssignments[task]
+    } else {
+      nextAssignments[task] = value
+    }
+    commit({ ...registry, assignments: nextAssignments })
+  }
+
   const patchModelCapabilities = (profileId: string, modelId: string, capability: ModelCapability) => {
     const profiles = registry.profiles.map((profile) => profile.id !== profileId ? profile : {
-      ...profile, models: profile.models.map((model) => model.id !== modelId ? model : {
-        ...model, capabilities: model.capabilities.includes(capability)
+      ...profile,
+      models: profile.models.map((model) => model.id !== modelId ? model : {
+        ...model,
+        capabilities: model.capabilities.includes(capability)
           ? model.capabilities.filter((item) => item !== capability)
           : [...model.capabilities, capability],
       }),
@@ -215,161 +374,556 @@ export function AIProviderSettings() {
   const assignmentIsCompatible = (task: AITask, value: string) => compatibleWith(registry.profiles, task, value)
 
   return (
-    <div className="ai-provider-settings flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight text-white">{t('Proveedores de IA', 'AI providers')}</h1>
-        <p className="text-xs text-white/50">{t('Conecta un servicio, carga su catálogo y asigna modelos por tarea.', 'Connect a service, load its catalog, and assign models by task.')}</p>
+    <div className="flex flex-col gap-6 text-foreground">
+      <header className="flex items-start justify-between gap-3 pr-8">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('Proveedores de IA', 'AI providers')}</h1>
+          <p className="text-xs text-muted-foreground">
+            {t('Conecta servicios de texto, imagen, video y audio (nube o locales) y asigna cada tarea.', 'Connect text, image, video, and audio services (cloud or local) and assign each task.')}
+          </p>
+        </div>
+        <Button type="button" variant="primary" size="default" onClick={startNew} className="shrink-0 gap-1.5 rounded-lg">
+          <Plus size={14} />
+          {t('Agregar proveedor', 'Add provider')}
+        </Button>
       </header>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <div><h2 className="text-sm font-semibold text-white/90">{t('Proveedores conectados', 'Connected providers')}</h2><p className="mt-1 text-[11px] text-white/45">{t('Cada catálogo pertenece únicamente al proveedor que lo entrega.', 'Each catalog belongs only to the provider that returned it.')}</p></div>
+      {/* Multimodal Quick-Connect Hub (Collapsible + Filter Select) */}
+      <section className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            onClick={startNew}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/15 px-3 text-xs font-medium text-sky-200 transition-all hover:bg-sky-500/25 hover:border-sky-400/50 active:scale-95 shadow-sm"
+            onClick={() => setCatalogOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           >
-            <Plus size={14} className="text-sky-300" />
-            {t('Agregar', 'Add provider')}
+            {catalogOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <span>{t('Catálogo de proveedores (Video · Imagen · Voz · Audio · Texto)', 'Provider catalog (Video · Image · Voice · Audio · Text)')}</span>
           </button>
+
+          {catalogOpen && (
+            <Select value={catalogFilter} onValueChange={(v) => setCatalogFilter(v as 'all' | AITask | 'local')}>
+              <SelectTrigger aria-label={t('Filtrar catálogo', 'Filter catalog')} className="h-7 min-w-[130px] rounded-lg px-2 text-[11px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('Todas las capacidades', 'All capabilities')}</SelectItem>
+                <SelectItem value="video">{t('Solo Video', 'Video only')}</SelectItem>
+                <SelectItem value="image">{t('Solo Imágenes', 'Images only')}</SelectItem>
+                <SelectItem value="voice">{t('Solo Voz', 'Voice only')}</SelectItem>
+                <SelectItem value="audio">{t('Solo Audio / SFX', 'Audio / SFX only')}</SelectItem>
+                <SelectItem value="text">{t('Solo Guion / Texto', 'Text / Script only')}</SelectItem>
+                <SelectItem value="local">{t('Solo Locales', 'Local only')}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
-        {!registry.profiles.length && (
-          <div className="ai-provider-empty-hub ai-provider-empty-state rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 shadow-sm">
-            <span className="ai-empty-mark rounded-xl border border-sky-400/25 bg-sky-500/10 text-sky-400"><Bot size={18} /></span>
-            <div className="ai-empty-copy">
-              <strong className="text-sm font-semibold text-white/95">{t('Conecta tu primer modelo', 'Connect your first model')}</strong>
-              <p className="mt-0.5 text-xs text-white/45">{t('Usa una IA local en tu equipo o añade un proveedor en la nube.', 'Use a local model on your computer or add a cloud provider.')}</p>
-            </div>
-            <div className="ai-empty-actions flex items-center gap-2">
-              <button
-                type="button"
-                className="ai-empty-local-button inline-flex h-8 items-center gap-2 rounded-lg border border-sky-400/30 bg-sky-500/15 px-3.5 text-xs font-medium text-sky-200 transition-all hover:bg-sky-500/25 hover:border-sky-400/50"
-                onClick={() => { startNew(); chooseKind('compatible') }}
-              >
-                <span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-                {t('Conectar IA local', 'Connect local AI')}
-              </button>
-              <button
-                type="button"
-                className="ai-empty-cloud-button inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-xs font-medium text-white/80 transition-all hover:bg-white/[0.08] hover:text-white"
-                onClick={startNew}
-              >
-                {t('Añadir proveedor', 'Add provider')}
-              </button>
-            </div>
+        {catalogOpen && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {filteredCatalog.map((item) => {
+              const connected = registry.profiles.some((p) => p.kind === item.kind)
+              return (
+                <button
+                  key={item.kind}
+                  type="button"
+                  onClick={() => openQuickConnect(item.kind)}
+                  className="group flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-card p-3 text-left transition-all hover:border-primary/50 hover:bg-secondary/40 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-secondary/50 text-foreground">
+                        <ProviderLogo kind={item.kind} size={18} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
+                          {item.title}
+                        </div>
+                        <div className="truncate text-[10.5px] text-muted-foreground">
+                          {t(...item.subtitle)}
+                        </div>
+                      </div>
+                    </div>
+                    {connected ? (
+                      <Badge variant="outline" className="shrink-0 border-emerald-500/35 bg-emerald-500/12 text-[9px] text-emerald-500">
+                        <Check size={10} className="mr-0.5" />
+                        {t('Activo', 'Active')}
+                      </Badge>
+                    ) : item.local ? (
+                      <Badge variant="secondary" className="shrink-0 text-[9px]">
+                        LOCAL
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="shrink-0 text-[9px] text-muted-foreground">
+                        API
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {item.tags.map((tag) => {
+                      const Icon = taskIcons[tag]
+                      return (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-secondary/50 px-1.5 py-0.5 text-[9.5px] font-medium text-foreground/85"
+                        >
+                          <Icon size={10} className="text-primary" />
+                          {t(...capabilityNames[tag])}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </button>
+              )
+            })}
           </div>
         )}
-        <div className="flex flex-col gap-2">
-          {registry.profiles.map((profile) => <article key={profile.id} className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-white/90">{profile.name}</strong><span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/15 bg-emerald-400/[0.07] px-2 py-0.5 text-[10px] text-emerald-300"><Check size={11} />{profile.keyConfigured ? t('Clave en llavero', 'Key in system vault') : t('Catálogo cargado', 'Catalog loaded')}</span></div>
-                <p className="mt-1 truncate text-[10px] text-white/40">{providerKinds.find((item) => item.id === profile.kind)?.name} · {profile.models.length} {t('modelos', 'models')}</p>
-              </div>
-              <div className="flex shrink-0 gap-1"><button type="button" title={t('Editar y actualizar', 'Edit and refresh')} aria-label={t('Editar proveedor', 'Edit provider')} onClick={() => startEdit(profile)} className="rounded-md p-1.5 text-white/55 hover:bg-white/10 hover:text-white"><RefreshCw size={14} /></button><button type="button" title={t('Eliminar proveedor', 'Remove provider')} aria-label={t('Eliminar proveedor', 'Remove provider')} onClick={() => removeProvider(profile)} className="rounded-md p-1.5 text-white/55 hover:bg-red-500/10 hover:text-red-300"><Trash2 size={14} /></button></div>
-            </div>
-            <div className="mt-3 max-h-44 overflow-auto rounded-lg border border-white/[0.06]">
-              {profile.models.slice(0, 60).map((model) => <div key={model.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.05] px-2.5 py-2 last:border-0">
-                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-white/75" title={model.id}>{model.name}</span>
-                <div className="flex flex-wrap gap-1">{AI_TASKS.map((capability) => <button key={capability} type="button" aria-pressed={model.capabilities.includes(capability)} onClick={() => patchModelCapabilities(profile.id, model.id, capability)} className={`rounded-md border px-1.5 py-0.5 text-[9px] transition-colors ${model.capabilities.includes(capability) ? 'border-blue-400/35 bg-blue-400/10 text-blue-200' : 'border-white/[0.07] text-white/35 hover:text-white/70'}`}>{t(...capabilityNames[capability])}</button>)}</div>
-              </div>)}
-              {profile.models.length > 60 && <p className="px-2.5 py-1.5 text-[10px] text-white/40">{t(`Se muestran 60 de ${profile.models.length}.`, `Showing 60 of ${profile.models.length}.`)}</p>}
-            </div>
-          </article>)}
-        </div>
       </section>
 
-      {modelOptions.length > 0 ? <section className="ai-task-assignments flex flex-col gap-3 border-t border-white/[0.07] pt-5">
-        <div><h2 className="text-sm font-semibold text-white/90">{t('Modelo por tarea', 'Model per task')}</h2><p className="mt-1 text-[11px] text-white/45">{t('Al guardar un proveedor, se proponen sus modelos compatibles en tareas vacías.', 'When saving a provider, compatible models are suggested for unassigned tasks.')}</p></div>
-        {AI_TASKS.map((task) => {
-          const value = registry.assignments[task] ?? ''
-          const options = modelOptions.filter((option) => assignmentIsCompatible(task, option.value))
-          return <label key={task} className="grid grid-cols-[minmax(115px,.8fr)_minmax(0,1.5fr)] items-center gap-3 border-b border-white/[0.05] pb-2.5 last:border-0">
-            <span className="text-xs font-medium text-white/75">{t(...taskNames[task])}</span>
-            <select aria-label={t(...taskNames[task])} value={value} onChange={(event) => updateTask(task, event.target.value)} className="ai-task-select h-9 min-w-0 rounded-lg border px-2.5 text-xs outline-none focus:border-blue-400/60" style={{ backgroundColor: 'var(--panel-raised)', color: 'var(--text)', borderColor: 'var(--line)' }}>
-              <option value="" style={{ backgroundColor: 'var(--panel-raised)', color: 'var(--text)' }}>{t('Sin asignar', 'Unassigned')}</option>{options.map((option) => <option key={option.value} value={option.value} style={{ backgroundColor: 'var(--panel-raised)', color: 'var(--text)' }}>{option.label}</option>)}
-            </select>
-          </label>
-        })}
-      </section> : <section className="ai-task-assignments-empty rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 flex items-center gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/60"><Cpu size={16} /></span>
-        <div><strong className="text-xs font-semibold text-white/90">{t('Asignaciones por tarea', 'Model assignments')}</strong><p className="mt-0.5 text-[11px] text-white/45">{t('Conecta un proveedor y carga sus modelos para elegir qué IA usar en cada tarea.', 'Connect a provider and load its models to choose which AI handles each task.')}</p></div>
-      </section>}
+      {/* Connected Providers */}
+      <section className="flex flex-col gap-3 border-t border-border/70 pt-5">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">{t('Proveedores conectados', 'Connected providers')}</h2>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {t('Activa o ajusta las capacidades (Texto, Imagen, Video, Voz, Audio) de cada modelo.', 'Toggle capabilities (Text, Image, Video, Voice, Audio) for each model.')}
+          </p>
+        </div>
 
-      {(notice || error) && <div role={error ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[11px] ${error ? 'border-amber-400/20 bg-amber-400/[0.06] text-amber-200/85' : 'border-emerald-400/20 bg-emerald-400/[0.05] text-emerald-200/85'}`}>{error ? <CircleAlert size={14} className="mt-0.5 shrink-0" /> : <Check size={14} className="mt-0.5 shrink-0" />}{error || notice}</div>}
+        {!registry.profiles.length ? (
+          <Card className="border-dashed border-border/80 bg-secondary/20">
+            <CardContent className="flex items-center justify-between gap-3 p-4">
+              <div className="flex items-center gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/12 text-primary">
+                  <Cpu size={16} />
+                </span>
+                <div>
+                  <strong className="block text-xs font-semibold text-foreground">{t('Ningún proveedor conectado aún', 'No providers connected yet')}</strong>
+                  <p className="m-0 mt-0.5 text-[11px] text-muted-foreground">
+                    {t('Elige una tarjeta arriba para conectar Video, Imagen, Voz, Audio o Texto.', 'Pick any card above to connect Video, Image, Voice, Audio, or Text.')}
+                  </p>
+                </div>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => openQuickConnect('compatible')}>
+                {t('IA Local', 'Local AI')}
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {registry.profiles.map((profile) => {
+              const supported = AI_TASKS.filter((task) => profile.models.some((m) => m.capabilities.includes(task)))
+              const modelsOpen = Boolean(expandedProviders[profile.id])
+              return (
+                <Card key={profile.id} className="gap-2.5 border-border/80 bg-card p-3.5 shadow-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-secondary/50 text-foreground">
+                        <ProviderLogo kind={profile.kind} size={18} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-xs font-semibold text-foreground">{profile.name}</strong>
+                          <Badge variant="outline" className="gap-1 border-emerald-500/35 bg-emerald-500/10 text-[9.5px] text-emerald-500">
+                            <Check size={10} />
+                            {profile.keyConfigured ? t('Clave en llavero', 'Key in vault') : t('Catálogo cargado', 'Catalog loaded')}
+                          </Badge>
+                          {supported.map((cap) => (
+                            <Badge key={cap} variant="secondary" className="text-[9px]">
+                              {t(...capabilityNames[cap])}
+                            </Badge>
+                          ))}
+                        </div>
+                        <p className="m-0 mt-1 truncate text-[10.5px] text-muted-foreground">
+                          {providerKinds.find((item) => item.id === profile.kind)?.name} · {profile.models.length} {t('modelos', 'models')}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => toggleProviderModels(profile.id)}
+                        className="gap-1 text-[10.5px]"
+                      >
+                        {modelsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        {modelsOpen ? t('Ocultar', 'Hide') : t('Modelos', 'Models')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        title={t('Editar y actualizar', 'Edit and refresh')}
+                        aria-label={t('Editar proveedor', 'Edit provider')}
+                        onClick={() => startEdit(profile)}
+                      >
+                        <RefreshCw size={13} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        title={t('Eliminar proveedor', 'Remove provider')}
+                        aria-label={t('Eliminar proveedor', 'Remove provider')}
+                        onClick={() => void removeProvider(profile)}
+                        className="hover:bg-destructive/15 hover:text-destructive"
+                      >
+                        <Trash2 size={13} />
+                      </Button>
+                    </div>
+                  </div>
 
-      <div className="ai-provider-security-note rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-white/50 text-[11px] flex items-start gap-2.5">
-        <KeyRound size={14} className="mt-0.5 shrink-0 text-sky-400" aria-hidden="true" />
-        <p className="leading-relaxed">{isTauri() ? t('Las claves se guardan en el llavero de Windows. Los modelos y asignaciones permanecen en este equipo; al quitar un proveedor también se elimina su credencial.', 'Keys are stored in the Windows Credential Manager. Models and assignments stay on this device; removing a provider also removes its credential.') : t('En la vista web las claves solo duran esta sesión. Usa la versión de escritorio para guardarlas protegidas y conectar servicios locales.', 'In the web preview, keys last only for this session. Use the desktop app to store them securely and connect local services.')}</p>
+                  {modelsOpen && (
+                    <div className="max-h-44 overflow-auto rounded-lg border border-border/70 bg-secondary/20">
+                      {profile.models.slice(0, 60).map((model) => (
+                        <div
+                          key={model.id}
+                          className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-2.5 py-2 last:border-0"
+                        >
+                          <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-foreground/85" title={model.id}>
+                            {model.name}
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {AI_TASKS.filter((capability) =>
+                              (PROVIDER_ALLOWED_CAPABILITIES[profile.kind] ?? AI_TASKS).includes(capability),
+                            ).map((capability) => {
+                              const active = model.capabilities.includes(capability)
+                              return (
+                                <button
+                                  key={capability}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => patchModelCapabilities(profile.id, model.id, capability)}
+                                  className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                                    active
+                                      ? 'border-primary/45 bg-primary/15 text-primary'
+                                      : 'border-border/70 bg-card text-muted-foreground hover:border-border hover:text-foreground'
+                                  }`}
+                                >
+                                  {t(...capabilityNames[capability])}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                      {profile.models.length > 60 && (
+                        <p className="m-0 px-2.5 py-1.5 text-[10px] text-muted-foreground">
+                          {t(`Se muestran 60 de ${profile.models.length}.`, `Showing 60 of ${profile.models.length}.`)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Model per task (Text, Image, Video, Voice, Audio) */}
+      <section className="flex flex-col gap-3 border-t border-border/70 pt-5">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">{t('Modelo por tarea', 'Model per task')}</h2>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {t('Asigna qué modelo ejecuta guion, imágenes, video largo, voz y efectos sonoros.', 'Assign which model handles scripts, images, long-form video, voice, and sound effects.')}
+          </p>
+        </div>
+
+        <Card className="divide-y divide-border/60 border-border/80 bg-card p-0 shadow-xs">
+          {AI_TASKS.map((task) => {
+            const Icon = taskIcons[task]
+            const value = registry.assignments[task] ?? ''
+            const options = modelOptions.filter((option) => assignmentIsCompatible(task, option.value))
+            return (
+              <div key={task} className="grid grid-cols-1 items-center gap-2 px-3.5 py-2.5 sm:grid-cols-[minmax(145px,.85fr)_minmax(0,1.4fr)]">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md border ${value ? 'border-primary/30 bg-primary/12 text-primary' : 'border-border bg-secondary text-muted-foreground'}`}>
+                    <Icon size={12} />
+                  </span>
+                  <span className="text-xs font-medium text-foreground">{t(...taskNames[task])}</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={value || UNASSIGNED_VALUE}
+                    onValueChange={(next) => updateTask(task, next)}
+                  >
+                    <SelectTrigger aria-label={t(...taskNames[task])} className="h-8 flex-1 min-w-0 rounded-lg text-xs">
+                      <SelectValue placeholder={t('Sin asignar', 'Unassigned')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={UNASSIGNED_VALUE}>{t('Sin asignar', 'Unassigned')}</SelectItem>
+                      {options.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  {options.length === 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => openQuickConnect(recommendedKindForTask[task])}
+                      className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-[10.5px]"
+                    >
+                      <Plus size={11} />
+                      {t('Conectar', 'Connect')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </Card>
+      </section>
+
+      {(notice || error) && (
+        <div
+          role={error ? 'alert' : 'status'}
+          className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[11px] ${
+            error
+              ? 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+              : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+          }`}
+        >
+          {error ? <CircleAlert size={14} className="mt-0.5 shrink-0" /> : <Check size={14} className="mt-0.5 shrink-0" />}
+          <span>{error || notice}</span>
+        </div>
+      )}
+
+      <div className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-secondary/30 p-3 text-[11px] text-muted-foreground">
+        <KeyRound size={14} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+        <p className="m-0 leading-relaxed">
+          {isTauri()
+            ? t('Las claves se guardan en el llavero de Windows. Los modelos y asignaciones permanecen en este equipo; al quitar un proveedor también se elimina su credencial.', 'Keys are stored in the Windows Credential Manager. Models and assignments stay on this device; removing a provider also removes its credential.')
+            : t('En la vista web las claves solo duran esta sesión. Usa la versión de escritorio para guardarlas protegidas y conectar servicios locales.', 'In the web preview, keys last only for this session. Use the desktop app to store them securely and connect local services.')}
+        </p>
       </div>
 
+      {/* Add / Edit Provider Modal */}
       <Dialog open={editing} onOpenChange={(open) => { if (open) setEditing(true); else cancelEdit() }}>
-        <DialogContent hideClose overlayClassName="ai-provider-overlay" className="ai-provider-modal flex max-h-[min(85vh,780px)] w-[min(92vw,680px)] max-w-2xl flex-col bg-[#14161b] p-0 text-white border border-white/10 shadow-2xl">
-          <header className="flex items-start justify-between gap-4 border-b border-white/[0.07] bg-[#181b22] px-5 py-3.5">
+        <DialogContent hideClose overlayClassName="ai-provider-overlay" className="z-[131] flex max-h-[min(85vh,780px)] w-[min(92vw,680px)] max-w-2xl flex-col border-border bg-card p-0 text-foreground shadow-2xl">
+          <header className="flex items-start justify-between gap-4 border-b border-border/80 bg-secondary/35 px-5 py-3.5">
             <div>
-              <span className="text-[9px] font-bold uppercase tracking-widest text-blue-400">{t('CONEXIÓN DE MODELO', 'MODEL CONNECTION')}</span>
-              <DialogTitle id="ai-provider-title" className="mt-0.5 text-base font-semibold text-white">{editingId ? t('Editar conexión', 'Edit connection') : t('Conectar proveedor', 'Connect provider')}</DialogTitle>
-              <DialogDescription className="mt-0.5 text-[11px] text-white/45">{t('Elige dónde está tu modelo y comprueba la conexión.', 'Choose where your model runs and check the connection.')}</DialogDescription>
+              <span className="text-[9.5px] font-bold uppercase tracking-widest text-primary">{t('CONEXIÓN DE MODELO', 'MODEL CONNECTION')}</span>
+              <DialogTitle id="ai-provider-title" className="mt-0.5 text-base font-semibold text-foreground">
+                {editingId ? t('Editar conexión', 'Edit connection') : t('Conectar proveedor', 'Connect provider')}
+              </DialogTitle>
+              <DialogDescription className="mt-0.5 text-[11px] text-muted-foreground">
+                {t('Elige el proveedor de texto, imagen, video o audio y comprueba el catálogo.', 'Choose your text, image, video, or audio provider and test the catalog.')}
+              </DialogDescription>
             </div>
-            <button type="button" aria-label={t('Cerrar', 'Close')} onClick={cancelEdit} className="rounded-md p-1.5 text-white/50 hover:bg-white/10 hover:text-white"><X size={17} /></button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Cerrar', 'Close')} onClick={cancelEdit}>
+              <X size={16} />
+            </Button>
           </header>
-          <div className="ai-provider-modal-body flex flex-col gap-3.5 overflow-auto px-5 py-4">
-            <label className="dialog-field">
-              {t('Tipo de conexión', 'Connection type')}
-              <select disabled={Boolean(editingId && registry.profiles.some((profile) => profile.id === editingId))} value={kind} onChange={(event) => chooseKind(event.target.value as ProviderKind)} className="ai-provider-field-select h-9 rounded-lg border border-white/10 bg-[#0f1115] px-2.5 text-xs text-white disabled:cursor-not-allowed disabled:opacity-60">
-                {providerKinds.map((provider) => <option key={provider.id} value={provider.id}>{provider.id === 'compatible' ? t('IA local / compatible con OpenAI', 'Local AI / OpenAI compatible') : provider.name}</option>)}
-              </select>
-            </label>
-            {kind === 'compatible' && (
-              <section className="ai-local-connection" aria-label={t('Conexiones locales rápidas', 'Local connection shortcuts')}>
-                <div className="ai-local-connection-heading"><span className="ai-local-mark"><Cpu size={14} /></span><div><strong>{t('Conecta una IA local', 'Connect a local AI')}</strong><p>{t('Elige tu servidor local o introduce un endpoint compatible.', 'Choose your local server or enter a compatible endpoint.')}</p></div></div>
-                <div className="ai-local-presets">
-                  {localProviderPresets.map((preset) => (
-                    <button key={preset.name} type="button" className={`ai-local-preset ${name === preset.name && baseUrl === preset.baseUrl ? 'active' : ''}`} onClick={() => { setName(preset.name); setBaseUrl(preset.baseUrl); setApiKey(''); setLoadedModels([]); setError(''); setNotice('') }}>
-                      <span>{preset.name === 'Ollama' ? 'OL' : 'LM'}</span><strong>{preset.name}</strong><small title={preset.detail}>{preset.baseUrl.replace('http://', '')}</small>
-                    </button>
+
+          <div className="flex flex-col gap-3.5 overflow-auto px-5 py-4">
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold text-foreground/90">{t('Tipo de conexión', 'Connection type')}</span>
+              <Select
+                disabled={Boolean(editingId && registry.profiles.some((profile) => profile.id === editingId))}
+                value={kind}
+                onValueChange={(value) => chooseKind(value as ProviderKind)}
+              >
+                <SelectTrigger className="h-9 w-full rounded-lg text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {providerKinds.map((provider) => (
+                    <SelectItem key={provider.id} value={provider.id}>
+                      <span className="inline-flex items-center gap-2">
+                        <ProviderLogo kind={provider.id} size={14} />
+                        <span>{provider.id === 'compatible' ? t('IA local / compatible con OpenAI', 'Local AI / OpenAI compatible') : provider.name}</span>
+                      </span>
+                    </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {(kind === 'compatible' || kind === 'video_local') && (
+              <section className="space-y-2 rounded-xl border border-border/80 bg-secondary/25 p-3" aria-label={t('Conexiones locales rápidas', 'Local connection shortcuts')}>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                    <Cpu size={14} />
+                  </span>
+                  <div>
+                    <strong className="block text-xs font-semibold text-foreground">{t('Conecta una IA local', 'Connect a local AI')}</strong>
+                    <p className="m-0 text-[10.5px] text-muted-foreground">
+                      {t('Elige tu servidor local de texto o video, o introduce un endpoint compatible.', 'Choose your local text or video server, or enter a compatible endpoint.')}
+                    </p>
+                  </div>
                 </div>
-                <p className="ai-local-footnote">{t('Requiere la app de escritorio Sparta Video y el servidor local iniciado.', 'Requires the Sparta Video desktop app and a running local server.')}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {localProviderPresets.map((preset) => {
+                    const active = name === preset.name && baseUrl === preset.baseUrl
+                    return (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        onClick={() => {
+                          setKind(preset.kind)
+                          setName(preset.name)
+                          setBaseUrl(preset.baseUrl)
+                          setApiKey('')
+                          setLoadedModels([])
+                          setError('')
+                          setNotice('')
+                        }}
+                        className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'border-primary/60 bg-primary/12 text-foreground'
+                            : 'border-border/80 bg-card text-foreground hover:bg-secondary/50'
+                        }`}
+                      >
+                        <strong className="text-[11px] font-semibold">{preset.name}</strong>
+                        <small className="truncate text-[10px] font-mono text-muted-foreground">{preset.baseUrl.replace('http://', '')}</small>
+                      </button>
+                    )
+                  })}
+                </div>
               </section>
             )}
-            <div className="ai-provider-endpoint"><span>{t('Dirección del servicio', 'Service address')}</span><code>{baseUrl}</code><i>{baseUrl.startsWith('http://localhost') ? t('LOCAL', 'LOCAL') : 'HTTPS'}</i></div>
-            {selectedKind.keyRequired && <label className="dialog-field">
-              <span className="flex items-center justify-between">
-                <span>{t('Clave API', 'API key')} {selectedKind.keyRequired && <span className="text-white/35">{t('(requerida)', '(required)')}</span>}</span>
-                <span className="text-[10px] text-emerald-300/75">{isTauri() ? t('Protegida en llavero del sistema', 'Stored in system vault') : t('Sesión en memoria', 'In-memory session')}</span>
-              </span>
-              <input type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={editingId && hasSessionKey(editingId) ? t('Clave disponible en esta sesión', 'Key available in this session') : 'sk-…'} />
-            </label>}
-            <details className="ai-provider-advanced">
-              <summary>{t('Opciones avanzadas', 'Advanced options')}</summary>
-              <div className="ai-provider-advanced-fields">
-                <label className="dialog-field">{t('Nombre visible', 'Display name')}<input value={name} onChange={(event) => setName(event.target.value)} placeholder={selectedKind.name} /></label>
-                <label className="dialog-field">{t('URL base', 'Base URL')}<input className="font-mono text-[11px]" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} spellCheck={false} /></label>
-                {!selectedKind.keyRequired && <label className="dialog-field"><span className="flex items-center justify-between"><span>{t('Clave API (opcional)', 'API key (optional)')}</span><span className="text-[10px] text-emerald-300/75">{isTauri() ? t('Protegida en llavero', 'Stored in system vault') : t('Sesión en memoria', 'In-memory session')}</span></span><input type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={editingId && hasSessionKey(editingId) ? t('Clave disponible en esta sesión', 'Key available in this session') : t('Solo si tu servidor la solicita', 'Only if your server requires it')} /></label>}
+
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-secondary/30 px-3 py-2 text-[11px]">
+              <span className="text-muted-foreground">{t('Dirección del servicio', 'Service address')}</span>
+              <code className="truncate font-mono text-[10.5px] text-foreground">{baseUrl}</code>
+              <Badge variant="outline" className="shrink-0 text-[9px] text-primary">
+                {baseUrl.startsWith('http://localhost') ? 'LOCAL' : 'HTTPS'}
+              </Badge>
+            </div>
+
+            {selectedKind.keyRequired && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-foreground/90">
+                    {t('Clave API', 'API key')} <span className="font-normal text-muted-foreground">{t('(requerida)', '(required)')}</span>
+                  </span>
+                  <span className="text-[10px] text-emerald-500">
+                    {isTauri() ? t('Protegida en llavero del sistema', 'Stored in system vault') : t('Sesión en memoria', 'In-memory session')}
+                  </span>
+                </div>
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  placeholder={editingId && hasSessionKey(editingId) ? t('Clave disponible en esta sesión', 'Key available in this session') : 'sk-…'}
+                  className="h-9 rounded-lg text-xs"
+                />
+              </div>
+            )}
+
+            <details className="rounded-lg border border-border/80 bg-secondary/20">
+              <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-muted-foreground hover:text-foreground">
+                {t('Opciones avanzadas', 'Advanced options')}
+              </summary>
+              <div className="space-y-3 border-t border-border/70 p-3">
+                <div className="space-y-1">
+                  <span className="text-[10.5px] font-medium text-muted-foreground">{t('Nombre visible', 'Display name')}</span>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={selectedKind.name} className="h-8 rounded-lg font-sans text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10.5px] font-medium text-muted-foreground">{t('URL base', 'Base URL')}</span>
+                  <Input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} spellCheck={false} className="h-8 rounded-lg font-mono text-[11px]" />
+                </div>
+                {!selectedKind.keyRequired && (
+                  <div className="space-y-1">
+                    <span className="text-[10.5px] font-medium text-muted-foreground">{t('Clave API (opcional)', 'API key (optional)')}</span>
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      value={apiKey}
+                      onChange={(event) => setApiKey(event.target.value)}
+                      placeholder={t('Solo si tu servidor la solicita', 'Only if your server requires it')}
+                      className="h-8 rounded-lg text-xs"
+                    />
+                  </div>
+                )}
               </div>
             </details>
-            <div className="ai-connect-action-row">
-              <span>{loadedModels.length > 0 ? <><strong>{loadedModels.length}</strong> {t('modelos encontrados', 'models found')}</> : t('Conecta y consulta el catálogo disponible.', 'Connect and check the available model catalog.')}</span>
-              <button type="button" disabled={loading} onClick={() => void loadModels()} className="ai-connect-action">{loading ? <LoaderCircle size={13} className="animate-spin" /> : <RefreshCw size={13} />}{loading ? t('Conectando…', 'Connecting…') : t('Probar conexión', 'Test connection')}</button>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-secondary/30 px-3 py-2.5">
+              <span className="text-[11px] text-muted-foreground">
+                {loadedModels.length > 0 ? (
+                  <><strong className="text-foreground">{loadedModels.length}</strong> {t('modelos encontrados', 'models found')}</>
+                ) : (
+                  t('Conecta y consulta el catálogo disponible.', 'Connect and check the available model catalog.')
+                )}
+              </span>
+              <Button type="button" variant="secondary" size="sm" disabled={loading} onClick={() => void loadModels()} className="gap-1.5 rounded-lg">
+                {loading ? <Spinner className="size-3" /> : <RefreshCw size={12} />}
+                <span className={loading ? 'shimmer' : undefined}>
+                  {loading ? t('Conectando…', 'Connecting…') : t('Probar conexión', 'Test connection')}
+                </span>
+              </Button>
             </div>
-            {error && <p role="alert" className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">{error}</p>}
-            {loadedModels.length > 0 && <div className="ai-provider-models"><div className="flex items-center justify-between"><h3>{t('Modelos disponibles', 'Available models')}</h3><span>{loadedModels.length} {t('encontrados', 'found')}</span></div><p>{t('Activa las tareas que puede realizar cada modelo.', 'Select the tasks each model can handle.')}</p><div className="ai-provider-model-list">{loadedModels.slice(0, 100).map((model) => <div key={model.id} className="ai-provider-model-row"><div className="min-w-0"><strong title={model.name}>{model.name}</strong><span title={model.id}>{model.id}</span></div><div className="ai-provider-model-capabilities">{AI_TASKS.map((capability) => <button key={capability} type="button" aria-pressed={model.capabilities.includes(capability)} onClick={() => toggleCapability(model.id, capability)}>{t(...capabilityNames[capability])}</button>)}</div></div>)}</div></div>}
+
+            {error && (
+              <p role="alert" className="m-0 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300">
+                {error}
+              </p>
+            )}
+
+            {loadedModels.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="m-0 text-xs font-semibold text-foreground">{t('Modelos disponibles', 'Available models')}</h3>
+                  <Badge variant="outline" className="font-mono text-[10px]">{loadedModels.length}</Badge>
+                </div>
+                <div className="max-h-52 overflow-auto rounded-lg border border-border/80 bg-background">
+                  {loadedModels.slice(0, 100).map((model) => (
+                    <div key={model.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-3 py-2 last:border-0">
+                      <div className="min-w-0 flex-1">
+                        <strong className="block truncate text-[11px] font-semibold text-foreground" title={model.name}>{model.name}</strong>
+                        <span className="block truncate font-mono text-[9.5px] text-muted-foreground" title={model.id}>{model.id}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {AI_TASKS.map((capability) => {
+                          const active = model.capabilities.includes(capability)
+                          return (
+                            <button
+                              key={capability}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => toggleCapability(model.id, capability)}
+                              className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-primary/45 bg-primary/15 text-primary'
+                                  : 'border-border/70 bg-card text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              {t(...capabilityNames[capability])}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-          <footer className="flex justify-end gap-2 border-t border-white/[0.07] bg-[#181b22] px-5 py-3">
-            <button type="button" onClick={cancelEdit} className="h-8 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-xs font-medium text-white/70 transition-all hover:bg-white/[0.08] hover:text-white">
+
+          <footer className="flex justify-end gap-2 border-t border-border/80 bg-secondary/35 px-5 py-3">
+            <Button type="button" variant="ghost" size="default" onClick={cancelEdit} className="rounded-lg">
               {t('Cancelar', 'Cancel')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="default"
               disabled={!loadedModels.length || loading}
               onClick={() => void saveProvider()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/20 px-3.5 text-xs font-semibold text-sky-200 transition-all hover:bg-sky-500/30 hover:border-sky-400/50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="gap-1.5 rounded-lg"
             >
               <Save size={13} />
               {t('Guardar proveedor', 'Save provider')}
-            </button>
+            </Button>
           </footer>
         </DialogContent>
       </Dialog>

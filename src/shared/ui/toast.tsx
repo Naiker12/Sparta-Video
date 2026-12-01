@@ -1,57 +1,47 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Info, LoaderCircle, X, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
 import { t } from '../i18n/locale'
+import { Spinner } from './spinner'
 import { useToastStore, type ToastItem, type ToastVariant } from './toast-service'
 
 const variantConfig: Record<
   ToastVariant,
   {
-    icon: typeof Info
-    cardClass: string
+    icon: typeof Info | 'spinner'
+    borderAccent: string
     iconBoxClass: string
-    iconClass: string
     barClass: string
   }
 > = {
   success: {
     icon: CheckCircle2,
-    cardClass:
-      'bg-[#0f141c]/95 border-emerald-500/35 shadow-[0_12px_32px_rgba(0,0,0,0.65),0_0_20px_rgba(16,185,129,0.12)]',
-    iconBoxClass: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400',
-    iconClass: 'text-emerald-400',
+    borderAccent: 'border-emerald-500/30',
+    iconBoxClass: 'bg-emerald-500/12 border-emerald-500/25 text-emerald-600 dark:text-emerald-400',
     barClass: 'bg-emerald-500',
   },
   error: {
     icon: XCircle,
-    cardClass:
-      'bg-[#170f14]/95 border-rose-500/35 shadow-[0_12px_32px_rgba(0,0,0,0.65),0_0_20px_rgba(244,63,94,0.12)]',
-    iconBoxClass: 'bg-rose-500/15 border-rose-500/30 text-rose-400',
-    iconClass: 'text-rose-400',
+    borderAccent: 'border-rose-500/35',
+    iconBoxClass: 'bg-rose-500/12 border-rose-500/25 text-rose-600 dark:text-rose-400',
     barClass: 'bg-rose-500',
   },
   warning: {
     icon: AlertTriangle,
-    cardClass:
-      'bg-[#17140f]/95 border-amber-500/35 shadow-[0_12px_32px_rgba(0,0,0,0.65),0_0_20px_rgba(245,158,11,0.12)]',
-    iconBoxClass: 'bg-amber-500/15 border-amber-500/30 text-amber-400',
-    iconClass: 'text-amber-400',
+    borderAccent: 'border-amber-500/35',
+    iconBoxClass: 'bg-amber-500/12 border-amber-500/25 text-amber-600 dark:text-amber-400',
     barClass: 'bg-amber-500',
   },
   info: {
     icon: Info,
-    cardClass:
-      'bg-[#0f121a]/95 border-sky-500/35 shadow-[0_12px_32px_rgba(0,0,0,0.65),0_0_20px_rgba(56,189,248,0.12)]',
-    iconBoxClass: 'bg-sky-500/15 border-sky-500/30 text-sky-400',
-    iconClass: 'text-sky-400',
-    barClass: 'bg-sky-500',
+    borderAccent: 'border-primary/25',
+    iconBoxClass: 'bg-primary/12 border-primary/25 text-primary',
+    barClass: 'bg-primary',
   },
   loading: {
-    icon: LoaderCircle,
-    cardClass:
-      'bg-[#120f1a]/95 border-purple-500/35 shadow-[0_12px_32px_rgba(0,0,0,0.65),0_0_20px_rgba(168,85,247,0.12)]',
-    iconBoxClass: 'bg-purple-500/15 border-purple-500/30 text-purple-400',
-    iconClass: 'text-purple-400 animate-spin',
-    barClass: 'bg-purple-500',
+    icon: 'spinner',
+    borderAccent: 'border-primary/30',
+    iconBoxClass: 'bg-primary/10 border-primary/20 text-primary',
+    barClass: 'bg-primary',
   },
 }
 
@@ -79,13 +69,13 @@ function ToastCard({ item }: { item: ToastItem }) {
   }, [leaving, dismiss, item.id])
 
   const conf = variantConfig[item.variant]
-  const Icon = conf.icon
   const assertive = item.variant === 'error' || item.variant === 'warning'
+  const isLoading = item.variant === 'loading'
 
   return (
     <li
-      className={`toast toast-${item.variant} pointer-events-auto relative flex items-start gap-3 w-[min(380px,calc(100vw-32px))] p-3.5 rounded-2xl border backdrop-blur-xl transition-all duration-200 select-none overflow-hidden ${conf.cardClass} ${
-        leaving ? 'opacity-0 translate-y-2 scale-95' : 'opacity-100 translate-y-0 scale-100'
+      className={`toast toast-${item.variant} toast-enter pointer-events-auto relative flex w-[min(368px,calc(100vw-28px))] items-start gap-2.5 overflow-hidden rounded-xl border bg-popover/96 p-3 text-popover-foreground shadow-[0_10px_30px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] backdrop-blur-xl transition-all duration-200 select-none ${conf.borderAccent} ${
+        leaving ? 'opacity-0 translate-y-2 scale-[0.97]' : 'opacity-100 translate-y-0 scale-100'
       }`}
       role={assertive ? 'alert' : 'status'}
       aria-live={assertive ? 'assertive' : 'polite'}
@@ -95,18 +85,22 @@ function ToastCard({ item }: { item: ToastItem }) {
       onBlur={() => setPaused(false)}
     >
       <div
-        className={`toast-icon w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${conf.iconBoxClass}`}
+        className={`toast-icon mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border ${conf.iconBoxClass}`}
         aria-hidden="true"
       >
-        <Icon size={16} className={conf.iconClass} />
+        {conf.icon === 'spinner' ? (
+          <Spinner className="size-3.5 text-primary" />
+        ) : (
+          <conf.icon size={15} />
+        )}
       </div>
 
-      <div className="toast-body flex-1 min-w-0 flex flex-col gap-0.5 pt-0.5">
-        <p className="toast-title text-xs font-semibold text-white tracking-tight leading-tight m-0">
+      <div className="toast-body flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+        <p className={`toast-title m-0 text-[12px] font-semibold leading-snug tracking-tight text-foreground ${isLoading ? 'shimmer' : ''}`}>
           {item.title}
         </p>
         {item.description && (
-          <p className="toast-description text-[11px] text-slate-300/80 leading-normal mt-0.5 break-words m-0">
+          <p className="toast-description m-0 mt-0.5 break-words text-[11px] leading-relaxed text-muted-foreground">
             {item.description}
           </p>
         )}
@@ -115,7 +109,7 @@ function ToastCard({ item }: { item: ToastItem }) {
       {item.action && (
         <button
           type="button"
-          className="toast-action self-center px-2.5 py-1 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 border border-white/10 text-white transition-colors cursor-pointer shrink-0"
+          className="toast-action shrink-0 self-center rounded-lg border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-secondary/80 cursor-pointer"
           onClick={() => {
             item.action?.onClick()
             setLeaving(true)
@@ -127,17 +121,24 @@ function ToastCard({ item }: { item: ToastItem }) {
 
       <button
         type="button"
-        className="toast-close p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0 mt-0.5 cursor-pointer"
+        className="toast-close mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
         aria-label={t('Cerrar notificación', 'Dismiss notification')}
         onClick={() => setLeaving(true)}
       >
-        <X size={14} />
+        <X size={13} />
       </button>
 
-      {item.duration > 0 && (
+      {isLoading ? (
+        <span
+          className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-primary/12"
+          aria-hidden="true"
+        >
+          <span className="toast-indeterminate block h-full w-1/3 rounded-full bg-primary" />
+        </span>
+      ) : item.duration > 0 ? (
         <span
           key={item.createdAt}
-          className={`toast-progress absolute left-0 right-0 bottom-0 h-0.5 ${conf.barClass} opacity-60 origin-left`}
+          className={`toast-progress absolute bottom-0 left-0 right-0 h-[2px] origin-left opacity-70 ${conf.barClass}`}
           style={{
             animationDuration: `${item.duration}ms`,
             animationPlayState: paused || leaving ? 'paused' : 'running',
@@ -147,7 +148,7 @@ function ToastCard({ item }: { item: ToastItem }) {
           }}
           aria-hidden="true"
         />
-      )}
+      ) : null}
     </li>
   )
 }
@@ -171,10 +172,10 @@ export function Toaster() {
 
   return (
     <section
-      className="toaster fixed bottom-6 right-6 z-[99999] pointer-events-none"
+      className="toaster pointer-events-none fixed bottom-5 right-5 z-[99999]"
       aria-label={t('Notificaciones', 'Notifications')}
     >
-      <ol className="toast-list flex flex-col items-end gap-2.5 m-0 p-0 list-none">
+      <ol className="toast-list m-0 flex list-none flex-col items-end gap-2 p-0">
         {toasts.map((item) => (
           <ToastCard key={`${item.id}-${item.createdAt}`} item={item} />
         ))}

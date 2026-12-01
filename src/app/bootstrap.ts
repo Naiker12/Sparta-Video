@@ -27,7 +27,10 @@ export async function bootstrapApp(): Promise<void> {
   try {
     const migrationResult = await migrateLegacyProject(defaultProjectRepository)
     if (migrationResult.migrated && migrationResult.projectId) {
-      useAppShellStore.getState().setCurrentProjectId(migrationResult.projectId)
+      const currentShell = useAppShellStore.getState()
+      if (!currentShell.currentProjectId && currentShell.view !== 'editor') {
+        currentShell.setCurrentProjectId(migrationResult.projectId)
+      }
       try {
         const migratedProject = await defaultProjectRepository.getProject(migrationResult.projectId)
         if (migratedProject) {
@@ -41,6 +44,13 @@ export async function bootstrapApp(): Promise<void> {
     console.error('Error during legacy migration:', err)
   }
 
+  // If the user already created or opened a project while bootstrap was running,
+  // never override their navigation back to Home.
+  const shellState = useAppShellStore.getState()
+  if (shellState.view === 'editor' || shellState.currentProjectId) {
+    return
+  }
+
   // 3. Respect user preference: Open on Home vs Last Project
   const behavior = readStoredOpenBehavior()
   const lastProjectId = readStoredLastProjectId()
@@ -48,6 +58,10 @@ export async function bootstrapApp(): Promise<void> {
   if (behavior === 'last-project' && lastProjectId) {
     try {
       const project = await defaultProjectRepository.getProject(lastProjectId)
+      const latestShell = useAppShellStore.getState()
+      if (latestShell.view === 'editor' || latestShell.currentProjectId) {
+        return
+      }
       if (project) {
         useEditorStore.getState().loadProject(project.state)
         if (project.workspace) {
@@ -65,6 +79,8 @@ export async function bootstrapApp(): Promise<void> {
     }
   }
 
-  // Default: show home view
-  useAppShellStore.getState().setView('home')
+  // Default: show home view only if user hasn't navigated to editor in the meantime
+  if (useAppShellStore.getState().view !== 'editor') {
+    useAppShellStore.getState().setView('home')
+  }
 }

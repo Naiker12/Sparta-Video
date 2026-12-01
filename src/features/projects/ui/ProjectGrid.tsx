@@ -4,6 +4,16 @@ import type { ProjectSortOption, ProjectViewMode } from '../hooks/use-projects'
 import { ProjectCard } from './ProjectCard'
 import { EmptyHome } from './EmptyHome'
 import { t } from '../../../shared/i18n/locale'
+import { Badge } from '../../../shared/ui/badge'
+import { Button } from '../../../shared/ui/button'
+import { Input } from '../../../shared/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../shared/ui/select'
 
 interface ProjectGridProps {
   projects: ProjectSummary[]
@@ -52,66 +62,69 @@ export function ProjectGrid({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#232630] pb-3">
-        <div className="flex items-center gap-3">
-          <h3 className="text-sm font-semibold text-white">
+      <div className="flex flex-col justify-between gap-3 border-b border-border/70 pb-3 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-2.5">
+          <h3 className="text-sm font-semibold text-foreground">
             {t('Proyectos recientes', 'Recent projects')}
           </h3>
-          <span className="px-2 py-0.5 rounded-full bg-[#1e2129] border border-[#2b2f3a] text-[10px] font-mono text-muted-foreground">
+          <Badge variant="outline" className="border-border/80 bg-secondary/40 font-mono text-[10px] text-muted-foreground">
             {projects.length}
-          </span>
+          </Badge>
         </div>
 
         <div className="flex items-center gap-2">
           {/* Search bar */}
           <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
+            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={t('Buscar proyecto…', 'Search projects…')}
-              className="w-36 sm:w-48 pl-7 pr-2.5 py-1 bg-[#181a21] border border-[#272a33] focus:border-primary focus:outline-none rounded-lg text-xs text-white placeholder-muted-foreground transition-all"
+              className="h-8 w-36 rounded-lg pl-7 pr-2.5 font-sans text-xs sm:w-48"
             />
           </div>
 
           {/* Sort dropdown */}
-          <div className="relative flex items-center bg-[#181a21] border border-[#272a33] rounded-lg px-2 py-1 text-xs text-muted-foreground">
-            <ArrowUpDown size={12} className="mr-1.5 shrink-0" />
-            <select
-              value={sortBy}
-              onChange={(e) => onSortChange(e.target.value as ProjectSortOption)}
-              className="bg-transparent text-white focus:outline-none cursor-pointer pr-1 text-xs"
+          <Select value={sortBy} onValueChange={(v) => onSortChange(v as ProjectSortOption)}>
+            <SelectTrigger
               aria-label={t('Ordenar proyectos', 'Sort projects')}
+              className="h-8 min-w-[120px] rounded-lg border-border/80 bg-input px-2.5 text-xs text-foreground"
             >
-              <option value="recent">{t('Recientes', 'Recent')}</option>
-              <option value="name">{t('Nombre', 'Name')}</option>
-              <option value="duration">{t('Duración', 'Duration')}</option>
-            </select>
-          </div>
+              <span className="inline-flex items-center gap-1.5">
+                <ArrowUpDown size={12} className="shrink-0 text-muted-foreground" />
+                <SelectValue />
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recent">{t('Recientes', 'Recent')}</SelectItem>
+              <SelectItem value="name">{t('Nombre', 'Name')}</SelectItem>
+              <SelectItem value="duration">{t('Duración', 'Duration')}</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* View toggle */}
-          <div className="flex items-center bg-[#181a21] border border-[#272a33] rounded-lg p-0.5">
-            <button
+          <div className="flex items-center rounded-lg border border-border/80 bg-secondary/40 p-0.5">
+            <Button
               type="button"
+              variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+              size="icon-sm"
               onClick={() => onViewModeChange('grid')}
-              className={`p-1 rounded transition-colors cursor-pointer ${
-                viewMode === 'grid' ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-white'
-              }`}
+              className={viewMode === 'grid' ? 'bg-primary/20 text-primary hover:bg-primary/25' : ''}
               title={t('Vista en cuadrícula', 'Grid view')}
             >
               <Grid size={13} />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+              size="icon-sm"
               onClick={() => onViewModeChange('list')}
-              className={`p-1 rounded transition-colors cursor-pointer ${
-                viewMode === 'list' ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-white'
-              }`}
+              className={viewMode === 'list' ? 'bg-primary/20 text-primary hover:bg-primary/25' : ''}
               title={t('Vista en lista', 'List view')}
             >
               <List size={13} />
-            </button>
+            </Button>
           </div>
         </div>
       </div>

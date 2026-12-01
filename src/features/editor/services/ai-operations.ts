@@ -95,18 +95,34 @@ export const aiOperationSchema = z.discriminatedUnion('type', [
 
 export type AIOperation = z.infer<typeof aiOperationSchema>
 
+export const aiVideoGuideSceneSchema = z.object({
+  timeRange: z.string().min(1),
+  title: z.string().min(1),
+  visual: z.string().min(1),
+  audioOrText: z.string().optional(),
+})
+
+export const aiVideoGuideSchema = z.object({
+  objective: z.string().min(1),
+  format: z.string().optional(),
+  estimatedDuration: z.string().optional(),
+  hook: z.string().optional(),
+  scenes: z.array(aiVideoGuideSceneSchema).optional(),
+  checklist: z.array(z.string().min(1)).optional(),
+})
+
+export type AIVideoGuide = z.infer<typeof aiVideoGuideSchema>
+
 export const aiProposalSchema = z.object({
   title: z.string(),
   summary: z.string(),
+  guide: aiVideoGuideSchema.optional(),
   operations: z.array(aiOperationSchema).min(1),
 })
 
 export type AIProposal = z.infer<typeof aiProposalSchema>
 
-/**
- * Parses markdown code blocks with ```json or plain json looking for a structured proposal.
- */
-export function extractAIProposal(text: string): AIProposal | null {
+function collectJsonCandidates(text: string): string[] {
   const jsonBlocks = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/gi)
   const candidates: string[] = []
   if (jsonBlocks) {
@@ -115,18 +131,42 @@ export function extractAIProposal(text: string): AIProposal | null {
       if (match?.[1]) candidates.push(match[1])
     }
   }
-  // Also check if the raw text is JSON or starts with { "operations" ...
   const firstBrace = text.indexOf('{')
   const lastBrace = text.lastIndexOf('}')
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     candidates.push(text.slice(firstBrace, lastBrace + 1))
   }
+  return candidates
+}
 
-  for (const raw of candidates) {
+/**
+ * Parses markdown code blocks with ```json or plain json looking for a structured proposal.
+ */
+export function extractAIProposal(text: string): AIProposal | null {
+  for (const raw of collectJsonCandidates(text)) {
     try {
       const parsed = JSON.parse(raw)
       const valid = aiProposalSchema.safeParse(parsed)
       if (valid.success) return valid.data
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
+/**
+ * Extracts a pre-video creation guide even if the AI response has no timeline operations yet.
+ */
+export function extractAIVideoGuide(text: string): AIVideoGuide | null {
+  for (const raw of collectJsonCandidates(text)) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') {
+        const candidate = 'guide' in parsed ? (parsed as { guide?: unknown }).guide : parsed
+        const valid = aiVideoGuideSchema.safeParse(candidate)
+        if (valid.success) return valid.data
+      }
     } catch {
       continue
     }

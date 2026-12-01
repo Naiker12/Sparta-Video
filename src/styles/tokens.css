@@ -66,6 +66,37 @@
   --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.7);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Shadcn / Sparta Pro Studio Light Tokens */
+  --background: #f4f6f9;
+  --muted: #e9edf3;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --secondary: #eef1f6;
+  --input: #ffffff;
+  --input-hover: #f7f9fc;
+  --input-active: #e6ebf2;
+  --border: rgba(15, 23, 42, 0.11);
+  --line-soft: rgba(15, 23, 42, 0.06);
+  --foreground: #111827;
+  --muted-foreground: #556072;
+  --dim-foreground: #7b8698;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-subtle: rgba(37, 99, 235, 0.12);
+  --primary-foreground: #ffffff;
+  --ring: #2563eb;
+  --destructive: #dc2626;
+
+  /* Light Mode Elevation */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 10px 28px rgba(15, 23, 42, 0.11);
+  --shadow-pop: 0 18px 46px rgba(15, 23, 42, 0.16);
+}
+
 html {
   font-size: 13px !important;
 }

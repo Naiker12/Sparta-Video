@@ -1,4 +1,4 @@
-import type { SpartaTemplate } from '../domain/template.types'
+﻿import type { SpartaTemplate } from '../domain/template.types'
 
 export const SOCIAL_TEMPLATES: SpartaTemplate[] = [
   {
@@ -8,6 +8,7 @@ export const SOCIAL_TEMPLATES: SpartaTemplate[] = [
     category: 'social-media',
     format: '9:16',
     durationSeconds: 30,
+    previewVideoUrl: 'https://youtube.com/shorts/3u69SkMWrAk',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -140,6 +141,7 @@ export const SOCIAL_TEMPLATES: SpartaTemplate[] = [
     category: 'social-media',
     format: '9:16',
     durationSeconds: 20,
+    previewVideoUrl: 'https://youtube.com/shorts/NFukYOP1P3E',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -221,6 +223,7 @@ export const SOCIAL_TEMPLATES: SpartaTemplate[] = [
     category: 'social-media',
     format: '9:16',
     durationSeconds: 15,
+    previewVideoUrl: 'https://youtube.com/shorts/Wr4XMMrOYRk',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -273,6 +276,7 @@ export const SOCIAL_TEMPLATES: SpartaTemplate[] = [
     category: 'social-media',
     format: '9:16',
     durationSeconds: 25,
+    previewVideoUrl: 'https://youtube.com/shorts/px27kRkSDVQ',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [

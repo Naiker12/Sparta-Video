@@ -1,5 +1,5 @@
 import { useState, useId } from 'react'
-import { Clapperboard, Film, Sparkles, Clock, Layers, Plus, Minus } from 'lucide-react'
+import { Clapperboard, Film, Subtitles, Clock, Layers, Plus, Minus } from 'lucide-react'
 import {
   buildScriptStoryboard,
   parseScriptIntoScenes,
@@ -106,10 +106,10 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] bg-[#12141a] border-[#232733] text-white p-6 rounded-2xl flex flex-col overflow-hidden">
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden rounded-2xl border-border bg-card p-6 text-foreground">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-white/10">
-          <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
+        <div className="flex items-center justify-between border-b border-border/80 pb-3">
+          <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
             <Clapperboard size={18} className="text-primary" />
             <span>{t('Guion a Video / Storyboard Profesional', 'Script to Video / Pro Storyboard')}</span>
           </DialogTitle>
@@ -199,7 +199,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                   <span className="text-xs font-semibold text-white block">
                     {t('Estilo de subtítulos', 'Subtitle Style')}
                   </span>
-                  <Sparkles size={13} className="text-primary" />
+                  <Subtitles size={13} className="text-primary" />
                 </div>
                 <select
                   value={presetId}

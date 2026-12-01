@@ -12,14 +12,15 @@ import {
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   X,
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../shared/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select'
 import { Switch } from '../../../shared/ui/switch'
 import { toast } from '../../../shared/ui/toast-service'
 import {
@@ -414,7 +415,7 @@ export function PreferencesSheet({
                           onClick={() => void handleOptimizeStorage()}
                           className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 transition-colors disabled:opacity-50"
                         >
-                          <Sparkles size={11} className={optimizingStorage ? 'animate-spin' : ''} />
+                          <RefreshCw size={11} className={optimizingStorage ? 'animate-spin' : ''} />
                           {optimizingStorage ? t('Optimizando…', 'Optimizing…') : t('Optimizar caché', 'Optimize cache')}
                         </button>
                       </div>
@@ -456,15 +457,21 @@ export function PreferencesSheet({
                           {t('Elige qué pantalla mostrar al iniciar la aplicación.', 'Choose which screen to show when launching the app.')}
                         </span>
                       </div>
-                      <select
+                      <Select
                         value={openBehavior}
-                        onChange={(e) => setOpenBehavior(e.target.value as 'home' | 'last-project')}
-                        className="h-8 rounded-lg border border-white/10 bg-[#1a1b1e] px-2.5 text-xs text-white/90 outline-none transition-colors focus:border-white/20"
-                        aria-label={t('Al abrir Sparta Video', 'On startup')}
+                        onValueChange={(value) => setOpenBehavior(value as 'home' | 'last-project')}
                       >
-                        <option value="home">{t('Pantalla de inicio (como CapCut)', 'Home screen (like CapCut)')}</option>
-                        <option value="last-project">{t('Último proyecto abierto', 'Last opened project')}</option>
-                      </select>
+                        <SelectTrigger
+                          aria-label={t('Al abrir Sparta Video', 'On startup')}
+                          className="h-8 min-w-[205px] rounded-lg text-xs"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="home">{t('Pantalla de inicio (como CapCut)', 'Home screen (like CapCut)')}</SelectItem>
+                          <SelectItem value="last-project">{t('Último proyecto abierto', 'Last opened project')}</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="flex items-center justify-between py-3">
@@ -474,17 +481,20 @@ export function PreferencesSheet({
                           {t('Formato predeterminado al crear nuevos proyectos.', 'Default format applied when creating new projects.')}
                         </span>
                       </div>
-                      <select
-                        value={defaultResolution}
-                        onChange={(e) => setDefaultResolution(e.target.value)}
-                        className="h-8 rounded-lg border border-white/10 bg-[#1a1b1e] px-2.5 text-xs text-white/90 outline-none transition-colors focus:border-white/20"
-                        aria-label={t('Resolución inicial por defecto', 'Default sequence preset')}
-                      >
-                        <option value="1080p">1080p Full HD (1920 × 1080)</option>
-                        <option value="4k">4K Ultra HD (3840 × 2160)</option>
-                        <option value="9:16">9:16 Vertical (1080 × 1920)</option>
-                        <option value="1:1">1:1 Cuadrado (1080 × 1080)</option>
-                      </select>
+                      <Select value={defaultResolution} onValueChange={setDefaultResolution}>
+                        <SelectTrigger
+                          aria-label={t('Resolución inicial por defecto', 'Default sequence preset')}
+                          className="h-8 min-w-[205px] rounded-lg text-xs"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1080p">1080p Full HD (1920 × 1080)</SelectItem>
+                          <SelectItem value="4k">4K Ultra HD (3840 × 2160)</SelectItem>
+                          <SelectItem value="9:16">9:16 Vertical (1080 × 1920)</SelectItem>
+                          <SelectItem value="1:1">1:1 Cuadrado (1080 × 1080)</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                 </section>

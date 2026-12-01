@@ -38,6 +38,7 @@ export interface SpartaTemplate {
   format: ProjectPresetFormat
   durationSeconds: number
   thumbnail?: string
+  previewVideoUrl?: string
   isBuiltIn: boolean
   createdAt: string
   updatedAt?: string

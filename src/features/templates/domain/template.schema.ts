@@ -42,6 +42,7 @@ export const spartaTemplateSchema = z.object({
   format: templateFormatSchema,
   durationSeconds: z.number().nonnegative(),
   thumbnail: z.string().optional(),
+  previewVideoUrl: z.string().optional(),
   isBuiltIn: z.boolean().default(false),
   createdAt: z.string(),
   updatedAt: z.string().optional(),

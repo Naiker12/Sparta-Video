@@ -13,7 +13,7 @@ export type AppearancePreferences = {
 const STORAGE_KEY = 'sparta-video-appearance'
 const EMPTY_COLORS: AppearanceColors = { accent: null, background: null, foreground: null }
 const DEFAULTS: AppearancePreferences = {
-  theme: 'dark',
+  theme: 'light',
   palette: 'classic',
   colors: { light: { ...EMPTY_COLORS }, dark: { ...EMPTY_COLORS } },
 }
@@ -95,18 +95,36 @@ function apply() {
   const mode = resolvedTheme()
   const colors = preferences.colors[mode]
   const accent = colors.accent ?? PALETTE_ACCENTS[preferences.palette][mode]
+  const accentHover = colors.accent ?? PALETTE_HOVERS[preferences.palette][mode]
+  const accentFg = foregroundFor(accent)
   root.dataset.theme = mode
   root.dataset.palette = preferences.palette
   root.style.colorScheme = mode
+  // Sync shadcn primary tokens + legacy accent aliases
+  root.style.setProperty('--primary', accent)
+  root.style.setProperty('--primary-hover', accentHover)
+  root.style.setProperty('--primary-subtle', `${accent}22`)
+  root.style.setProperty('--primary-foreground', accentFg)
+  root.style.setProperty('--ring', accent)
   root.style.setProperty('--accent', accent)
-  root.style.setProperty('--accent-hover', colors.accent ?? PALETTE_HOVERS[preferences.palette][mode])
+  root.style.setProperty('--accent-hover', accentHover)
   root.style.setProperty('--accent-subtle', `${accent}22`)
   root.style.setProperty('--control-accent', accent)
-  root.style.setProperty('--accent-foreground', foregroundFor(accent))
-  if (colors.background) root.style.setProperty('--bg', colors.background)
-  else root.style.removeProperty('--bg')
-  if (colors.foreground) root.style.setProperty('--text', colors.foreground)
-  else root.style.removeProperty('--text')
+  root.style.setProperty('--accent-foreground', accentFg)
+  if (colors.background) {
+    root.style.setProperty('--background', colors.background)
+    root.style.setProperty('--bg', colors.background)
+  } else {
+    root.style.removeProperty('--background')
+    root.style.removeProperty('--bg')
+  }
+  if (colors.foreground) {
+    root.style.setProperty('--foreground', colors.foreground)
+    root.style.setProperty('--text', colors.foreground)
+  } else {
+    root.style.removeProperty('--foreground')
+    root.style.removeProperty('--text')
+  }
 }
 
 function save(next: AppearancePreferences) {

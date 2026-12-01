@@ -11,7 +11,6 @@ import {
   Folder,
   HelpCircle,
   Laptop,
-  LoaderCircle,
   MonitorPlay,
   SlidersHorizontal,
   Smartphone,
@@ -19,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Spinner } from '../../../shared/ui/spinner'
 import { toast } from '../../../shared/ui/toast-service'
 import type { MediaItem, Track } from '../model'
 import type { ExportPresetId, ExportSettings, RenderProgress } from '../services/contracts'
@@ -624,8 +624,8 @@ export function ExportDialog({
                   </div>
 
                   <div className="export-progress-footer">
-                    <span className="export-progress-message">
-                      <LoaderCircle size={13} className="spin" aria-hidden="true" />
+                    <span className="export-progress-message shimmer">
+                      <Spinner className="size-3.5 text-primary" aria-hidden="true" />
                       {progress.message ?? t('Procesando secuencia de vídeo…', 'Processing video sequence…')}
                     </span>
                     {!isDesktop && (
@@ -665,7 +665,7 @@ export function ExportDialog({
                 >
                   {isExporting ? (
                     <>
-                      <LoaderCircle size={15} className="spin" />
+                      <Spinner className="size-3.5 text-primary-foreground" />
                       <span>{t('Exportando…', 'Exporting…')}</span>
                     </>
                   ) : (

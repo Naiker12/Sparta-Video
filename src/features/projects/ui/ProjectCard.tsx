@@ -112,26 +112,26 @@ export function ProjectCard({
           }
           if (e.key === 'Delete') onDelete(project.id)
         }}
-        className={`group flex items-center justify-between p-3 bg-[#171920] hover:bg-[#1f222b] border rounded-xl transition-all cursor-pointer select-none ${
-          isDeleted ? 'border-red-950/40 hover:border-red-800/50' : 'border-[#272a33]'
+        className={`group flex items-center justify-between rounded-xl border bg-card p-3 transition-all hover:bg-secondary/50 cursor-pointer select-none ${
+          isDeleted ? 'border-destructive/30 hover:border-destructive/60' : 'border-border/80 hover:border-primary/40'
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-16 h-10 bg-[#121418] rounded-md overflow-hidden relative shrink-0 flex items-center justify-center border border-[#272a33]">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="relative flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
             {previewUrl ? (
-              <img src={previewUrl} alt="" className="w-full h-full object-cover" />
+              <img src={previewUrl} alt="" className="h-full w-full object-cover" />
             ) : (
               <Film size={16} className="text-muted-foreground/60" />
             )}
-            <span className="absolute bottom-0.5 right-0.5 px-1 bg-black/80 text-[9px] font-mono rounded text-white/90">
+            <span className="absolute bottom-0.5 right-0.5 rounded bg-black/80 px-1 font-mono text-[9px] text-white/90">
               {formatDurationCompact(project.durationSeconds)}
             </span>
           </div>
           <div className="min-w-0">
-            <h4 className="text-xs font-semibold text-white truncate group-hover:text-primary transition-colors flex items-center gap-2">
+            <h4 className="flex items-center gap-2 truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
               <span>{project.name}</span>
               {isDeleted && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-950/60 text-red-400 border border-red-800/40 font-mono">
+                <span className="rounded border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 font-mono text-[9px] text-destructive">
                   {t('Papelera', 'Trash')}
                 </span>
               )}
@@ -181,38 +181,38 @@ export function ProjectCard({
         }
         if (e.key === 'Delete') onDelete(project.id)
       }}
-      className={`group relative flex flex-col bg-[#16181f] hover:bg-[#1d2028] border rounded-xl overflow-hidden transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md select-none ${
-        isDeleted ? 'border-red-950/50 hover:border-red-800/60' : 'border-[#262933] hover:border-[#383d4c]'
+      className={`group relative flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-all duration-200 hover:bg-secondary/40 hover:shadow-md cursor-pointer select-none ${
+        isDeleted ? 'border-destructive/35 hover:border-destructive/65' : 'border-border/80 hover:border-primary/45'
       }`}
     >
-      <div className="w-full aspect-video bg-[#111317] relative flex items-center justify-center overflow-hidden border-b border-[#232630]">
+      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden border-b border-border/70 bg-muted">
         {previewUrl ? (
           <img
             src={previewUrl}
             alt=""
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
-          <Film size={26} className="text-muted-foreground/35 group-hover:text-primary/60 transition-colors" />
+          <Film size={26} className="text-muted-foreground/40 transition-colors group-hover:text-primary/65" />
         )}
 
-        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-          <div className="w-9 h-9 rounded-full bg-primary/90 text-primary-foreground flex items-center justify-center shadow-lg transform group-hover:scale-105 transition-transform">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex size-9 transform items-center justify-center rounded-full bg-primary/90 text-primary-foreground shadow-lg transition-transform group-hover:scale-105">
             <Play size={16} fill="currentColor" className="ml-0.5" />
           </div>
         </div>
 
-        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 bg-black/85 text-[10px] font-mono rounded text-white/95 backdrop-blur-xs">
+        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/85 px-1.5 py-0.5 font-mono text-[10px] text-white/95 backdrop-blur-xs">
           {formatDurationCompact(project.durationSeconds)}
         </span>
 
-        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 bg-black/75 text-[9px] font-semibold tracking-wider rounded text-white/80 uppercase">
+        <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/85">
           {aspectLabel}
         </span>
 
         {project.hasMissingMedia && (
           <span
-            className="absolute top-1.5 right-1.5 p-1 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded"
+            className="absolute right-1.5 top-1.5 rounded border border-amber-500/35 bg-amber-500/20 p-1 text-amber-400"
             title={t('Faltan algunos archivos de medios', 'Some media files are missing')}
           >
             <AlertTriangle size={12} />
@@ -220,17 +220,17 @@ export function ProjectCard({
         )}
       </div>
 
-      <div className="p-3 flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 p-3">
         <div className="min-w-0">
-          <h4 className="text-xs font-semibold text-white/95 truncate group-hover:text-primary transition-colors flex items-center gap-1.5">
+          <h4 className="flex items-center gap-1.5 truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
             <span>{project.name}</span>
             {isDeleted && (
-              <span className="text-[9px] px-1.5 py-0.2 rounded bg-red-950/60 text-red-400 border border-red-800/40 font-mono">
+              <span className="rounded border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 font-mono text-[9px] text-destructive">
                 {t('Papelera', 'Trash')}
               </span>
             )}
           </h4>
-          <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             {formatRelativeTime(project.updatedAt)}
           </p>
         </div>

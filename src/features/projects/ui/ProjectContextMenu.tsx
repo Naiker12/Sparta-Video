@@ -48,7 +48,7 @@ export function ProjectContextMenu({
   return (
     <ActionMenu
       label={`Acciones para ${project.name}`}
-      triggerClass="p-1 text-muted-foreground hover:text-white rounded hover:bg-white/10 transition-colors cursor-pointer"
+      triggerClass="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
       items={items}
     >
       <MoreVertical size={15} />

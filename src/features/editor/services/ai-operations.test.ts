@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { extractAIProposal, applyAIOperations, formatOperationLabel, type AIProposal } from './ai-operations'
+import { extractAIProposal, extractAIVideoGuide, applyAIOperations, formatOperationLabel, type AIProposal } from './ai-operations'
 import { useEditorStore } from '../editor-store'
 import { demoTracks, demoMedia } from '../editor-store.fixtures'
 
@@ -111,5 +111,44 @@ describe('AI operations and proposal parser', () => {
     expect(allClips.some((c) => c.text === 'GANCHO INICIAL PRO')).toBe(true)
     expect(allClips.some((c) => c.text === 'Subtítulos con karaoke activo')).toBe(true)
     expect(formatOperationLabel({ type: 'add_text_clip', text: 'HOLA', start: 1 })).toContain('HOLA')
+  })
+
+  it('extracts structured pre-video creation guide from proposal or standalone json', () => {
+    const withGuide = `Aquí tienes la guía previa para tu reel:
+\`\`\`json
+{
+  "title": "Montaje inicial Reel 9:16",
+  "summary": "Configura vertical y añade gancho inicial.",
+  "guide": {
+    "objective": "Presentación rápida para Reels",
+    "format": "9:16 Vertical · 1080×1920 · 30 fps",
+    "estimatedDuration": "15 s",
+    "hook": "Arranca con pregunta directa en 2 segundos",
+    "scenes": [
+      { "timeRange": "0:00–0:03", "title": "Gancho", "visual": "Plano medio + titular", "audioOrText": "¿Sabías esto?" }
+    ],
+    "checklist": ["Ajustar secuencia a 9:16", "Importar clip principal", "Revisar subtítulos"]
+  },
+  "operations": [
+    { "type": "set_sequence", "width": 1080, "height": 1920, "frameRate": 30 },
+    { "type": "add_marker", "time": 0, "label": "Gancho" }
+  ]
+}
+\`\`\``
+
+    const proposal = extractAIProposal(withGuide)
+    expect(proposal?.guide?.objective).toBe('Presentación rápida para Reels')
+    expect(proposal?.guide?.scenes).toHaveLength(1)
+    expect(proposal?.guide?.checklist).toHaveLength(3)
+
+    const guideOnly = `\`\`\`json
+{
+  "objective": "Guía previa sin operaciones",
+  "checklist": ["Definir guion", "Elegir música en Audio"]
+}
+\`\`\``
+    const extractedGuide = extractAIVideoGuide(guideOnly)
+    expect(extractedGuide?.objective).toBe('Guía previa sin operaciones')
+    expect(extractedGuide?.checklist).toHaveLength(2)
   })
 })

@@ -6,6 +6,8 @@ import { useEditorStore } from '../../editor/editor-store'
 import { t } from '../../../shared/i18n/locale'
 import { toast } from '../../../shared/ui/toast-service'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../shared/ui/dialog'
+import { Input } from '../../../shared/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select'
 
 interface SaveAsTemplateDialogProps {
   open: boolean
@@ -29,6 +31,7 @@ export function SaveAsTemplateDialog({
 
   const [name, setName] = useState(`${currentProjectName} - Plantilla`)
   const [description, setDescription] = useState('')
+  const [previewVideoUrl, setPreviewVideoUrl] = useState('')
   const [category, setCategory] = useState<TemplateCategory>('social-media')
   const [saving, setSaving] = useState(false)
 
@@ -87,6 +90,7 @@ export function SaveAsTemplateDialog({
         name: name.trim(),
         description: description.trim(),
         category,
+        previewVideoUrl: previewVideoUrl.trim() || undefined,
         slots,
       })
 
@@ -104,8 +108,8 @@ export function SaveAsTemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md bg-[#13151b] border-[#252936] text-white p-6 rounded-2xl">
-        <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
+      <DialogContent className="max-w-md border-border bg-card p-6 text-foreground rounded-2xl">
+        <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
           <BookmarkPlus size={18} className="text-primary" />
           <span>{t('Guardar como plantilla', 'Save as Template')}</span>
         </DialogTitle>
@@ -116,21 +120,21 @@ export function SaveAsTemplateDialog({
           )}
         </DialogDescription>
 
-        <div className="space-y-4 my-4">
+        <div className="my-4 space-y-4">
           <div>
-            <label className="text-xs font-semibold text-white/80 block mb-1">
+            <label className="mb-1 block text-xs font-semibold text-foreground/90">
               {t('Nombre de la plantilla', 'Template Name')}
             </label>
-            <input
+            <Input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full h-9 rounded-xl border border-white/10 bg-[#1c1f2a] px-3 text-xs text-white outline-none focus:border-primary/50"
+              className="h-9 rounded-xl px-3 font-sans text-xs"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-white/80 block mb-1">
+            <label className="mb-1 block text-xs font-semibold text-foreground/90">
               {t('Descripción', 'Description')}
             </label>
             <textarea
@@ -138,26 +142,40 @@ export function SaveAsTemplateDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('Explica brevemente para qué sirve…', 'Briefly explain what this template is for…')}
-              className="w-full rounded-xl border border-white/10 bg-[#1c1f2a] p-2.5 text-xs text-white outline-none focus:border-primary/50 resize-none"
+              className="w-full resize-none rounded-xl border border-border bg-input p-2.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/60"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-white/80 block mb-1">
+            <label className="mb-1 block text-xs font-semibold text-foreground/90">
+              {t('Video de muestra (URL de YouTube o MP4, opcional)', 'Preview video (YouTube or MP4 URL, optional)')}
+            </label>
+            <Input
+              type="url"
+              value={previewVideoUrl}
+              onChange={(e) => setPreviewVideoUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=… / https://…/demo.mp4"
+              className="h-9 rounded-xl px-3 font-mono text-[11px]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-foreground/90">
               {t('Categoría', 'Category')}
             </label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as TemplateCategory)}
-              className="w-full h-9 rounded-xl border border-white/10 bg-[#1c1f2a] px-2.5 text-xs text-white outline-none focus:border-primary/50"
-            >
-              <option value="stickman">Stickman</option>
-              <option value="social-media">{t('Redes Sociales (TikTok, Reels)', 'Social Media (TikTok, Reels)')}</option>
-              <option value="youtube">YouTube</option>
-              <option value="business">{t('Negocios y Anuncios', 'Business & Ads')}</option>
-              <option value="education">{t('Educativo y Tutoriales', 'Education & Tutorials')}</option>
-              <option value="general">{t('General', 'General')}</option>
-            </select>
+            <Select value={category} onValueChange={(v) => setCategory(v as TemplateCategory)}>
+              <SelectTrigger className="h-9 w-full rounded-xl text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="social-media">{t('Redes Sociales (TikTok, Reels)', 'Social Media (TikTok, Reels)')}</SelectItem>
+                <SelectItem value="youtube">YouTube</SelectItem>
+                <SelectItem value="business">{t('Negocios y Anuncios', 'Business & Ads')}</SelectItem>
+                <SelectItem value="education">{t('Educativo y Tutoriales', 'Education & Tutorials')}</SelectItem>
+                <SelectItem value="cinematic">{t('Cinemática', 'Cinematic')}</SelectItem>
+                <SelectItem value="general">{t('General', 'General')}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {textClips.length > 0 && (

@@ -1,4 +1,4 @@
-import type { SpartaTemplate } from '../domain/template.types'
+﻿import type { SpartaTemplate } from '../domain/template.types'
 
 export const EDUCATION_TEMPLATES: SpartaTemplate[] = [
   {
@@ -8,6 +8,7 @@ export const EDUCATION_TEMPLATES: SpartaTemplate[] = [
     category: 'education',
     format: '16:9',
     durationSeconds: 40,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=clhN8cbmcfU',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -89,6 +90,7 @@ export const EDUCATION_TEMPLATES: SpartaTemplate[] = [
     category: 'education',
     format: '9:16',
     durationSeconds: 20,
+    previewVideoUrl: 'https://youtube.com/shorts/bhhvRD9TeUY',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -153,6 +155,7 @@ export const EDUCATION_TEMPLATES: SpartaTemplate[] = [
     category: 'education',
     format: '9:16',
     durationSeconds: 35,
+    previewVideoUrl: 'https://youtube.com/shorts/uzO1aMRqh-Q',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -234,6 +237,7 @@ export const EDUCATION_TEMPLATES: SpartaTemplate[] = [
     category: 'education',
     format: '9:16',
     durationSeconds: 30,
+    previewVideoUrl: 'https://youtube.com/shorts/s0g4QAEBPOg',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [

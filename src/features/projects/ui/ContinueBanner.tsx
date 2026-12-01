@@ -6,6 +6,9 @@ import { loadMediaPreview } from '../../editor/services/media-storage'
 import { defaultProjectService } from '../application/project-service'
 import { generateProjectCover } from '../application/cover-capture'
 import { t } from '../../../shared/i18n/locale'
+import { Badge } from '../../../shared/ui/badge'
+import { Button } from '../../../shared/ui/button'
+import { Card } from '../../../shared/ui/card'
 
 interface ContinueBannerProps {
   project: ProjectSummary
@@ -75,40 +78,40 @@ export function ContinueBanner({ project, onContinue }: ContinueBannerProps) {
 
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {t('Continuar donde lo dejaste', 'Continue where you left off')}
       </h3>
-      <div
+      <Card
         role="button"
         tabIndex={0}
         onClick={() => onContinue(project.id)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') onContinue(project.id)
         }}
-        className="group relative flex items-center justify-between p-4 bg-gradient-to-r from-[#1a1d26] to-[#14161d] hover:from-[#202430] hover:to-[#171a22] border border-[#2b303d] hover:border-primary/50 rounded-2xl transition-all duration-300 cursor-pointer shadow-lg hover:shadow-primary/5 select-none"
+        className="group relative flex-row items-center justify-between gap-4 border-border/80 bg-gradient-to-r from-card to-secondary/35 p-4 transition-all duration-200 hover:border-primary/50 hover:shadow-md cursor-pointer select-none"
       >
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="w-24 h-16 sm:w-32 sm:h-20 bg-[#101217] rounded-xl overflow-hidden relative shrink-0 flex items-center justify-center border border-[#282d38] group-hover:border-primary/40 transition-colors">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/80 bg-background transition-colors group-hover:border-primary/40 sm:h-20 sm:w-32">
             {previewUrl ? (
-              <img src={previewUrl} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+              <img src={previewUrl} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
             ) : (
               <Film size={22} className="text-muted-foreground/40" />
             )}
-            <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity">
-              <div className="w-7 h-7 rounded-full bg-primary/90 text-primary-foreground flex items-center justify-center shadow-md">
+            <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-80 transition-opacity group-hover:opacity-100">
+              <div className="flex size-7 items-center justify-center rounded-full bg-primary/90 text-primary-foreground shadow-md">
                 <Play size={12} fill="currentColor" className="ml-0.5" />
               </div>
             </div>
-            <span className="absolute bottom-1 right-1 px-1 bg-black/85 text-[9px] font-mono rounded text-white/95">
+            <span className="absolute bottom-1 right-1 rounded bg-black/85 px-1 font-mono text-[9px] text-white/95">
               {formatDurationCompact(project.durationSeconds)}
             </span>
           </div>
 
           <div className="min-w-0 space-y-1">
-            <span className="inline-block px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold tracking-wide uppercase">
+            <Badge variant="outline" className="border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-primary">
               {t('Último editado', 'Last edited')}
-            </span>
-            <h4 className="text-sm sm:text-base font-semibold text-white group-hover:text-primary transition-colors truncate">
+            </Badge>
+            <h4 className="truncate text-sm font-semibold text-foreground transition-colors group-hover:text-primary sm:text-base">
               {project.name}
             </h4>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -121,18 +124,20 @@ export function ContinueBanner({ project, onContinue }: ContinueBannerProps) {
           </div>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="primary"
+          size="lg"
           onClick={(e) => {
             e.stopPropagation()
             onContinue(project.id)
           }}
-          className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold text-xs hover:brightness-110 shadow-sm transition-all cursor-pointer"
+          className="shrink-0 gap-1.5 rounded-xl"
         >
           <span>{t('Continuar', 'Continue')}</span>
           <ArrowRight size={13} />
-        </button>
-      </div>
+        </Button>
+      </Card>
     </div>
   )
 }

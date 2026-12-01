@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
+@import "./styles/shimmer.css";
 @import "./App.css";
 @import "./styles/toast.css";
 @import "./styles/editor-polish.css";
@@ -151,8 +152,8 @@ select:focus-visible {
   content: "";
   animation: preferences-pill-in 180ms cubic-bezier(.2, .8, .2, 1) both;
 }
-.preferences-nav button[aria-selected="true"] { color: #ffffff !important; }
-.preferences-nav button[aria-selected="true"] svg { color: #38bdf8 !important; }
+.preferences-nav button[aria-selected="true"] { color: var(--foreground) !important; }
+.preferences-nav button[aria-selected="true"] svg { color: var(--primary) !important; }
 .preferences-sidebar input:focus-visible { outline: none !important; border-color: rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
 .preferences-nav button:focus-visible { outline: none !important; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4); }
 .preferences-main button, .preferences-sidebar button, .preferences-window input {
@@ -292,7 +293,7 @@ select:focus-visible {
 :root[data-theme="light"] .ai-provider-modal select,
 :root[data-theme="light"] .ai-provider-modal option { background-color: var(--panel-raised) !important; color: var(--text) !important; border-color: var(--line) !important; }
 :root[data-theme="light"] .ai-provider-modal .bg-blue-500.text-white { color: #fff !important; }
-.ai-provider-overlay { background: rgba(0, 0, 0, .38) !important; backdrop-filter: blur(2px); }
+.ai-provider-overlay { z-index: 130 !important; background: rgba(15, 23, 42, 0.52) !important; backdrop-filter: blur(4px) !important; }
 :root[data-theme="light"] .appearance-color-control { border-color: rgba(0,0,0,.18); background: rgba(0,0,0,.025); }
 :root[data-theme="light"] .appearance-color-control code { color: #242629; }
 :root[data-theme="light"] .appearance-reset-row { color: #52565a; }
@@ -333,9 +334,9 @@ select:focus-visible {
 :root[data-theme="light"] .select-button,
 :root[data-theme="light"] .suggestion,
 :root[data-theme="light"] .model-selector { border-color: var(--line); background: var(--panel-raised); }
-:root[data-theme="light"] .assistant-mode-tabs-inner { border-color: var(--line); background: var(--panel-raised); }
-:root[data-theme="light"] .assistant-mode-tabs button.active { background: var(--panel-elevated); color: var(--text); }
-:root[data-theme="light"] .chat-compose { border-color: var(--line); background: var(--panel-raised); }
+:root[data-theme="light"] .assistant-mode-tabs-inner { border-color: var(--border); background: var(--muted); }
+:root[data-theme="light"] .assistant-mode-tabs button.active { background: var(--card); color: var(--foreground); }
+:root[data-theme="light"] .chat-compose { border-color: var(--border); background: var(--card); }
 :root[data-theme="light"] .assistant-panel .chat-compose textarea { color: var(--text); }
 :root[data-theme="light"] .assistant-panel .chat-compose textarea::placeholder { color: var(--text-dim); opacity: 1; }
 :root[data-theme="light"] .action-menu-popup,

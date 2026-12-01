@@ -8,6 +8,7 @@ export const STICKMAN_TEMPLATES: SpartaTemplate[] = [
     category: 'stickman',
     format: '9:16',
     durationSeconds: 30,
+    previewVideoUrl: 'https://youtube.com/shorts/UdKaVWqKzes',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -129,6 +130,7 @@ export const STICKMAN_TEMPLATES: SpartaTemplate[] = [
     category: 'stickman',
     format: '16:9',
     durationSeconds: 45,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=glAJ0_Ed6O4',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -227,6 +229,7 @@ export const STICKMAN_TEMPLATES: SpartaTemplate[] = [
     category: 'stickman',
     format: '9:16',
     durationSeconds: 30,
+    previewVideoUrl: 'https://youtube.com/shorts/2Tfef9Uux0M',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [
@@ -325,6 +328,7 @@ export const STICKMAN_TEMPLATES: SpartaTemplate[] = [
     category: 'stickman',
     format: '16:9',
     durationSeconds: 40,
+    previewVideoUrl: 'https://www.youtube.com/watch?v=PJXSs96aYWg',
     isBuiltIn: true,
     createdAt: '2026-11-01T00:00:00Z',
     slots: [

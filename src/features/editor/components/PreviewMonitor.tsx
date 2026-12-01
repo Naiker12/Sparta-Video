@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Film, LoaderCircle, Monitor, Pause, Pencil, Play, SkipBack, SkipForward, Smartphone, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Film, Monitor, Pause, Pencil, Play, SkipBack, SkipForward, Smartphone, Trash2 } from 'lucide-react'
+import { Spinner } from '../../../shared/ui/spinner'
 import { cn } from '../../../shared/lib/utils'
 import { ActionMenu } from './ActionMenu'
 import type { Clip, EffectInstance, MediaItem, TimelineMarker } from '../model'
@@ -684,13 +685,13 @@ export function PreviewMonitor({
           <div className="preview-empty-copy">
             <div className="preview-empty-icon-ring" aria-hidden="true">
               {sourceLoading ? (
-                <LoaderCircle size={22} className="spin text-primary" />
+                <Spinner className="size-5 text-primary" />
               ) : (
                 <Film size={22} strokeWidth={1.8} className="text-primary" />
               )}
             </div>
             <strong>{previewTitle ?? t('Lienzo de previsualización', 'Preview Canvas')}</strong>
-            <span>
+            <span className={sourceLoading ? 'shimmer' : undefined}>
               {sourceLoading
                 ? t('Cargando medio…', 'Loading media…')
                 : sourceMissing

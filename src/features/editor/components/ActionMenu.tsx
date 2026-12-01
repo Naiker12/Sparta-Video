@@ -31,24 +31,14 @@ export function ActionMenu({
       <Menu.Portal>
         <Menu.Positioner className="menu-positioner z-[99999]" side="bottom" align={align} sideOffset={6}>
           <Menu.Popup
-            className={`action-menu-popup z-[99999] min-w-[190px] p-1.5 bg-[#14161b] border border-white/12 rounded-xl shadow-2xl text-white outline-none select-none ${popupClass}`.trim()}
-            style={{
-              backgroundColor: '#14161b',
-              borderColor: 'rgba(255, 255, 255, 0.12)',
-              borderRadius: '12px',
-              padding: '6px',
-              minWidth: '190px',
-              color: '#ffffff',
-              boxShadow: '0 20px 40px rgba(0,0,0,0.65)',
-            }}
+            className={`action-menu-popup z-[99999] min-w-[190px] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl outline-none select-none ${popupClass}`.trim()}
             aria-label={label}
           >
             {items.map((item, index) => {
               if ('separator' in item) {
                 return (
                   <Menu.Separator
-                    className="action-menu-separator my-1 h-[1px] bg-white/[0.08]"
-                    style={{ height: '1px', backgroundColor: 'rgba(255, 255, 255, 0.08)', margin: '4px 0' }}
+                    className="action-menu-separator my-1 h-px bg-border"
                     key={`separator-${index}`}
                   />
                 )

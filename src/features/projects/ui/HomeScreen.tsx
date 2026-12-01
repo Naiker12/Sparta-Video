@@ -3,8 +3,10 @@ import {
   Home,
   LayoutGrid,
   LayoutTemplate,
+  Moon,
   Plus,
   Settings,
+  Sun,
   Trash2,
   Upload,
   Zap,
@@ -17,23 +19,36 @@ import { RenameProjectDialog } from '../../editor/components/RenameProjectDialog
 import { VersionHistoryDialog } from './VersionHistoryDialog'
 import { TemplateGallery } from '../../templates/ui/TemplateGallery'
 import type { ProjectPresetFormat } from '../domain/project-factory'
+import type { ProjectRecord } from '../domain/project.types'
 import { defaultProjectService } from '../application/project-service'
 import { loadMediaPreview } from '../../editor/services/media-storage'
 import { generateProjectCover } from '../application/cover-capture'
 import { setLanguage, t, useLanguage } from '../../../shared/i18n/locale'
+import { setAppearanceTheme, useAppearancePreferences } from '../../editor/services/appearance-preferences'
 import { toast } from '../../../shared/ui/toast-service'
 import { Toaster } from '../../../shared/ui/toast'
+import { Badge } from '../../../shared/ui/badge'
+import { Button } from '../../../shared/ui/button'
+import { Card } from '../../../shared/ui/card'
 
 interface HomeScreenProps {
   onOpenProject: (id: string) => void
+  onOpenProjectRecord?: (record: ProjectRecord) => void
   onOpenTemplates?: () => void
   onOpenPreferences?: () => void
 }
 
 type HomeTab = 'home' | 'projects' | 'templates' | 'trash'
 
-export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }: HomeScreenProps) {
+export function HomeScreen({
+  onOpenProject,
+  onOpenProjectRecord,
+  onOpenTemplates,
+  onOpenPreferences,
+}: HomeScreenProps) {
   const currentLang = useLanguage()
+  const appearance = useAppearancePreferences()
+  const isLightMode = appearance.theme === 'light' || (appearance.theme === 'system' && typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light')
   const {
     projects,
     rawProjectsCount,
@@ -62,6 +77,17 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
   const [historyTargetName, setHistoryTargetName] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const openCreatedRecord = useCallback(
+    (record: ProjectRecord) => {
+      if (onOpenProjectRecord) {
+        onOpenProjectRecord(record)
+      } else {
+        onOpenProject(record.id)
+      }
+    },
+    [onOpenProject, onOpenProjectRecord],
+  )
+
   const handleCreateProject = async (options: {
     name: string
     format: ProjectPresetFormat
@@ -70,7 +96,7 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
   }) => {
     try {
       const record = await defaultProjectService.createProject(options)
-      onOpenProject(record.id)
+      openCreatedRecord(record)
     } catch {
       toast.error(t('Error al crear el proyecto', 'Error creating project'))
     }
@@ -82,7 +108,7 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
         name: t('Sin título', 'Untitled'),
         format,
       })
-      onOpenProject(record.id)
+      openCreatedRecord(record)
     } catch {
       toast.error(t('Error al crear proyecto rápido', 'Error creating quick project'))
     }
@@ -137,7 +163,7 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
           toast.success(t('Paquete importado con éxito', 'Package imported successfully'), {
             description: `${name} (${result.mediaCount} ${t('medios restaurados', 'media files restored')})`,
           })
-          onOpenProject(record.id)
+          openCreatedRecord(record)
           return
         }
 
@@ -148,7 +174,7 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
         toast.success(t('Proyecto importado con éxito', 'Project imported successfully'), {
           description: record.state.projectName,
         })
-        onOpenProject(record.id)
+        openCreatedRecord(record)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         toast.error(t('No se pudo importar el archivo .sparta', 'Could not import .sparta file'), {
@@ -156,7 +182,7 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
         })
       }
     },
-    [onOpenProject, refresh],
+    [openCreatedRecord, refresh],
   )
 
   // Global drag-and-drop listener to import .sparta by dropping anywhere on home
@@ -208,18 +234,18 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
   }, [projects])
 
   return (
-    <div className="flex h-screen w-screen bg-[#0e1014] text-foreground overflow-hidden font-sans select-none">
+    <div className="flex h-screen w-screen overflow-hidden bg-background font-sans text-foreground select-none">
       {/* Sidebar */}
-      <aside className="w-56 bg-[#13151b] border-r border-[#20232c] flex flex-col justify-between shrink-0 p-3">
+      <aside className="flex w-56 shrink-0 flex-col justify-between border-r border-border bg-card p-3">
         <div className="space-y-6">
           {/* Logo */}
           <div className="flex items-center gap-2.5 px-3 py-2">
-            <div className="w-8 h-8 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shadow-xs">
+            <div className="flex size-8 items-center justify-center rounded-lg border border-primary/30 bg-primary/15 text-primary shadow-xs">
               <Zap size={18} fill="currentColor" />
             </div>
             <div>
-              <h1 className="font-bold text-sm tracking-wider text-white">SPARTA</h1>
-              <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold block -mt-1">
+              <h1 className="text-sm font-bold tracking-wider text-foreground">SPARTA</h1>
+              <span className="-mt-1 block text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
                 VIDEO
               </span>
             </div>
@@ -233,10 +259,10 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
                 setActiveTab('home')
                 setShowTrash(false)
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'home' && !showTrash
-                  ? 'bg-primary/15 text-primary font-semibold'
-                  : 'text-muted-foreground hover:text-white hover:bg-[#1a1d25]'
+                  ? 'bg-primary/15 font-semibold text-primary'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
               }`}
             >
               <Home size={16} />
@@ -249,10 +275,10 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
                 setActiveTab('projects')
                 setShowTrash(false)
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'projects' && !showTrash
-                  ? 'bg-primary/15 text-primary font-semibold'
-                  : 'text-muted-foreground hover:text-white hover:bg-[#1a1d25]'
+                  ? 'bg-primary/15 font-semibold text-primary'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
               }`}
             >
               <LayoutGrid size={16} />
@@ -265,10 +291,10 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
                 setActiveTab('templates')
                 onOpenTemplates?.()
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'templates'
-                  ? 'bg-primary/15 text-primary font-semibold'
-                  : 'text-muted-foreground hover:text-white hover:bg-[#1a1d25]'
+                  ? 'bg-primary/15 font-semibold text-primary'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
               }`}
             >
               <LayoutTemplate size={16} />
@@ -281,10 +307,10 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
                 setActiveTab('trash')
                 setShowTrash(true)
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                 showTrash
-                  ? 'bg-red-500/15 text-red-400 font-semibold'
-                  : 'text-muted-foreground hover:text-white hover:bg-[#1a1d25]'
+                  ? 'bg-destructive/15 font-semibold text-destructive'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
               }`}
             >
               <Trash2 size={16} />
@@ -294,54 +320,71 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
         </div>
 
         {/* Footer controls */}
-        <div className="pt-3 border-t border-[#20232c] flex items-center justify-between px-2">
-          <button
+        <div className="flex items-center justify-between border-t border-border px-1.5 pt-3">
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={() => setLanguage(currentLang === 'es' ? 'en' : 'es')}
-            className="text-[11px] font-semibold text-muted-foreground hover:text-white px-2 py-1 rounded bg-[#1a1d25] border border-[#272b36] transition-colors cursor-pointer"
+            className="font-semibold"
             title={t('Cambiar idioma', 'Switch language')}
           >
             {currentLang.toUpperCase()}
-          </button>
+          </Button>
 
-          {onOpenPreferences && (
-            <button
+          <div className="flex items-center gap-1">
+            <Button
               type="button"
-              onClick={onOpenPreferences}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-[#1a1d25] transition-colors cursor-pointer"
-              title={t('Preferencias', 'Preferences')}
+              variant="ghost"
+              size="icon"
+              onClick={() => setAppearanceTheme(isLightMode ? 'dark' : 'light')}
+              title={isLightMode ? t('Cambiar a modo oscuro', 'Switch to dark mode') : t('Cambiar a modo claro', 'Switch to light mode')}
+              aria-label={isLightMode ? t('Cambiar a modo oscuro', 'Switch to dark mode') : t('Cambiar a modo claro', 'Switch to light mode')}
             >
-              <Settings size={15} />
-            </button>
-          )}
+              {isLightMode ? <Moon size={15} /> : <Sun size={15} />}
+            </Button>
+
+            {onOpenPreferences && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onOpenPreferences}
+                title={t('Preferencias', 'Preferences')}
+                aria-label={t('Preferencias', 'Preferences')}
+              >
+                <Settings size={15} />
+              </Button>
+            )}
+          </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
       {activeTab === 'templates' ? (
-        <main className="flex-1 flex flex-col h-full overflow-hidden">
+        <main className="flex h-full flex-1 flex-col overflow-hidden">
           <TemplateGallery
             onOpenProject={onOpenProject}
             onClose={() => setActiveTab('home')}
           />
         </main>
       ) : (
-        <main className="flex-1 flex flex-col h-full overflow-y-auto bg-[#0f1116] p-6 lg:p-8 space-y-8">
+        <main className="flex h-full flex-1 flex-col space-y-8 overflow-y-auto bg-background p-6 lg:p-8">
           {showTrash ? (
             /* Trash Dedicated Banner */
-            <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#171418] border border-red-950/60 rounded-2xl shadow-lg">
+            <Card className="flex-col justify-between gap-4 border-destructive/30 bg-destructive/[0.06] p-5 sm:flex-row sm:items-center">
               <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center border border-red-500/30 shrink-0">
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-destructive/30 bg-destructive/15 text-destructive">
                   <Trash2 size={22} />
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
                     <span>{t('Papelera de reciclaje', 'Recycle Bin')}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-red-950/80 text-red-400 font-mono border border-red-900/40">
+                    <Badge variant="destructive" className="font-mono text-[10px]">
                       {projects.length}
-                    </span>
+                    </Badge>
                   </h2>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
                     {t(
                       'Los proyectos eliminados se conservan aquí. Puedes restaurarlos o eliminarlos permanentemente.',
                       'Deleted projects are kept here. You can restore them or delete them permanently.',
@@ -351,95 +394,105 @@ export function HomeScreen({ onOpenProject, onOpenTemplates, onOpenPreferences }
               </div>
 
               {projects.length > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="destructive"
+                  size="default"
                   onClick={() => void emptyTrash()}
-                  className="px-3.5 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/35 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                  className="shrink-0 gap-2 self-start rounded-xl sm:self-auto"
                 >
                   <Trash2 size={14} />
                   <span>{t('Vaciar papelera', 'Empty trash')}</span>
-                </button>
+                </Button>
               )}
-            </section>
+            </Card>
           ) : (
             <>
               {/* Quick action buttons row */}
-              <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {/* New Project CTA */}
-                <button
-                  type="button"
+                <Card
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setNewProjectOpen(true)}
-                  className="group flex items-center gap-4 p-5 bg-gradient-to-br from-primary/20 via-[#1e2330] to-[#161820] hover:from-primary/30 hover:to-[#1b1e28] border border-primary/30 hover:border-primary/60 rounded-2xl transition-all shadow-lg hover:shadow-primary/10 cursor-pointer text-left"
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setNewProjectOpen(true) } }}
+                  className="group flex-row items-center gap-4 border-primary/35 bg-gradient-to-br from-primary/18 via-card to-card p-5 transition-all hover:border-primary/65 hover:shadow-md cursor-pointer text-left"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md transition-transform group-hover:scale-105">
                     <Plus size={24} strokeWidth={2.5} />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold text-white group-hover:text-primary transition-colors">
+                    <h2 className="text-sm font-bold text-foreground transition-colors group-hover:text-primary">
                       {t('Nuevo proyecto', 'New project')}
                     </h2>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {t('Comienza desde cero', 'Start from scratch')}
                     </p>
                   </div>
-                </button>
+                </Card>
 
                 {/* Open .sparta CTA */}
-                <button
-                  type="button"
+                <Card
+                  role="button"
+                  tabIndex={0}
                   onClick={() => fileInputRef.current?.click()}
-                  className="group flex items-center gap-4 p-5 bg-[#161820] hover:bg-[#1c1f29] border border-[#262a36] hover:border-[#383e4f] rounded-2xl transition-all cursor-pointer text-left shadow-sm"
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click() } }}
+                  className="group flex-row items-center gap-4 border-border/80 bg-card p-5 transition-all hover:border-primary/40 hover:bg-secondary/35 cursor-pointer text-left"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#222530] text-muted-foreground group-hover:text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground transition-transform group-hover:scale-105 group-hover:text-foreground">
                     <Upload size={22} />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold text-white group-hover:text-primary transition-colors">
+                    <h2 className="text-sm font-bold text-foreground transition-colors group-hover:text-primary">
                       {t('Abrir .sparta', 'Open .sparta')}
                     </h2>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {t('Importa un archivo local', 'Import a local file')}
                     </p>
                   </div>
-                </button>
+                </Card>
 
                 {/* Templates CTA */}
-                <button
-                  type="button"
+                <Card
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     setActiveTab('templates')
                     onOpenTemplates?.()
                   }}
-                  className="group flex items-center gap-4 p-5 bg-[#161820] hover:bg-[#1c1f29] border border-[#262a36] hover:border-[#383e4f] rounded-2xl transition-all cursor-pointer text-left shadow-sm"
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('templates'); onOpenTemplates?.() } }}
+                  className="group flex-row items-center gap-4 border-border/80 bg-card p-5 transition-all hover:border-primary/40 hover:bg-secondary/35 cursor-pointer text-left"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#222530] text-muted-foreground group-hover:text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground transition-transform group-hover:scale-105 group-hover:text-primary">
                     <LayoutTemplate size={22} />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold text-white group-hover:text-primary transition-colors">
+                    <h2 className="text-sm font-bold text-foreground transition-colors group-hover:text-primary">
                       {t('Desde plantilla', 'From template')}
                     </h2>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {t('Stickman, Shorts, YouTube…', 'Stickman, Shorts, YouTube…')}
                     </p>
                   </div>
-                </button>
+                </Card>
               </section>
 
               {/* Quick Format Shortcuts */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground mr-1">
+                <span className="mr-1 text-xs font-medium text-muted-foreground">
                   {t('Formato rápido:', 'Quick format:')}
                 </span>
                 {(['16:9', '9:16', '1:1', '4:5', '21:9'] as ProjectPresetFormat[]).map((fmt) => (
-                  <button
+                  <Button
                     key={fmt}
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => void handleQuickCreate(fmt)}
-                    className="px-3 py-1 bg-[#171a22] hover:bg-[#202530] border border-[#272c38] hover:border-primary/50 text-xs font-semibold rounded-lg text-white/90 hover:text-primary transition-all cursor-pointer"
+                    className="rounded-lg border-border/80 bg-card/80 font-mono text-xs hover:border-primary/50 hover:text-primary"
                   >
                     {fmt}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
