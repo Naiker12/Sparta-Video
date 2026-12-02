@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { usePlayheadStore } from '../playback/playhead-store'
 import { AlignCenter, AlignLeft, AlignRight, ChevronDown, Copy, CopyPlus, Film, Maximize2, MoreHorizontal, Plus, RotateCcw, Scissors, Settings, SlidersHorizontal, Snowflake, Trash2, Type, Upload, Volume2 } from 'lucide-react'
 import { IconNleFx } from './StudioIcons'
 import type { Clip, ClipAnimation, ClipMask, ClipMaskType, EffectInstance, Keyframe, KeyframeEasing, MediaItem, TextAnimation, TextStyle } from '../model'
@@ -31,7 +32,7 @@ type Props = {
   clip?: Clip
   selectedMedia?: MediaItem
   assets: MediaItem[]
-  playhead: number
+  playhead?: number
   sequenceSize: { width: number; height: number; frameRate?: number }
   readOnly?: boolean
   onAddSelected: () => void
@@ -49,7 +50,10 @@ type Props = {
 type Tab = 'Clip' | 'Texto' | 'Audio' | 'Movimiento' | 'Efectos' | 'Ajustar'
 type TransformKey = 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation'
 
-export function InspectorPanel({ clip, selectedMedia, assets, playhead, sequenceSize, readOnly = false, onAddSelected, onAddTextClip, onUpdateClip, onSeek, onResetClip, onCopyClipName, onSplitAtPlayhead, onDuplicateClip, onFreezeFrame, onCalibrateAllSubtitles, onNudgeAllSubtitlesTime }: Props) {
+function InspectorPanelImpl({ clip, selectedMedia, assets, playhead: playheadProp, sequenceSize, readOnly = false, onAddSelected, onAddTextClip, onUpdateClip, onSeek, onResetClip, onCopyClipName, onSplitAtPlayhead, onDuplicateClip, onFreezeFrame, onCalibrateAllSubtitles, onNudgeAllSubtitlesTime }: Props) {
+  // Re-render on explicit seeks/pause only, not on high-frequency playback ticks
+  usePlayheadStore((state) => state.seekVersion)
+  const playhead = playheadProp ?? usePlayheadStore.getState().time
   const [tab, setTab] = useState<Tab>('Efectos')
   const [openTransform] = useState(true)
   const [openFit] = useState(true)
@@ -1813,6 +1817,8 @@ export function InspectorPanel({ clip, selectedMedia, assets, playhead, sequence
     </div>
   </aside>
 }
+
+export const InspectorPanel = memo(InspectorPanelImpl)
 
 function InspectorSection({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(true)

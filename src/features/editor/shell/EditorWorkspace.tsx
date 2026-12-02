@@ -1,4 +1,5 @@
 import { Group, Panel, Separator, useDefaultLayout, useGroupRef, usePanelRef } from 'react-resizable-panels'
+import { usePlayheadStore } from '../playback/playhead-store'
 import type { AssistantMode } from '../components/AssistantPanel'
 import { AssistantPanel } from '../components/AssistantPanel'
 import { InspectorPanel } from '../components/InspectorPanel'
@@ -24,7 +25,6 @@ interface EditorWorkspaceProps {
   selectedClipId: string | null
   selectedClipIds?: string[]
   selectedMediaId: string | null
-  playhead: number
   playing: boolean
   zoom: number
   frameRate: number
@@ -34,13 +34,9 @@ interface EditorWorkspaceProps {
   effectiveDuration: number
   mutedTracks: string[]
   lockedTracks: string[]
-  previewClip: Clip | undefined
   selectedClip: Clip | undefined
   selectedMedia: MediaItem | undefined
   selectedClipReadOnly: boolean
-  activeVisualClips: (Clip & { trackId: string; trackOrder: number })[]
-  activeAdjustmentLayers: (Clip & { trackId: string; trackOrder: number })[]
-  activeTextOverlays: Clip[]
   timelineExpanded: boolean
   extractingSubtitles: boolean
   subtitleProgressText: string
@@ -114,7 +110,6 @@ export function EditorWorkspace({
   selectedClipId,
   selectedClipIds,
   selectedMediaId,
-  playhead,
   playing,
   zoom,
   frameRate,
@@ -124,13 +119,9 @@ export function EditorWorkspace({
   effectiveDuration,
   mutedTracks,
   lockedTracks,
-  previewClip,
   selectedClip,
   selectedMedia,
   selectedClipReadOnly,
-  activeVisualClips,
-  activeAdjustmentLayers,
-  activeTextOverlays,
   timelineExpanded,
   extractingSubtitles,
   subtitleProgressText,
@@ -191,12 +182,6 @@ export function EditorWorkspace({
   upperLayout,
   setChatOpen,
 }: EditorWorkspaceProps) {
-  const isPreviewClipMuted = previewClip
-    ? mutedTracks.some((id) => tracks.find((tr) => tr.id === id)?.clips.some((c) => c.id === previewClip.id))
-    : false
-  const previewClipVolume =
-    previewClip?.volume !== undefined ? Math.max(0, Math.min(1.5, previewClip.volume / 100)) : 1
-
   return (
     <Group
       id="sparta-app-workspace"
@@ -241,7 +226,7 @@ export function EditorWorkspace({
                     onSelect={(asset) => selectMedia(asset.id)}
                     onAdd={(asset) => addMediaToTimeline(asset)}
                     onAddTextClip={(presetId, text) => {
-                      addTextClip({ presetId, text, at: playhead })
+                      addTextClip({ presetId, text, at: usePlayheadStore.getState().time })
                       toast.success(t('Titular insertado en el cabezal', 'Title inserted at playhead'))
                     }}
                     onAutoSubtitles={(presetId, script, language) => {
@@ -274,19 +259,16 @@ export function EditorWorkspace({
                 />
                 <Panel id="monitor" defaultSize="52%" minSize="35%" className="resize-panel-content">
                   <PreviewMonitor
-                    playhead={playhead}
+                    tracks={tracks}
+                    mutedTracks={mutedTracks}
                     markers={markers}
                     onSeek={setPlayhead}
                     frameRate={frameRate}
                     duration={effectiveDuration}
-                    clip={previewClip}
-                    visualClips={activeVisualClips}
-                    adjustmentLayers={activeAdjustmentLayers}
-                    textOverlays={activeTextOverlays}
                     selectedClipId={selectedClipId ?? undefined}
                     onSelectClip={selectClip}
                     onUpdateClip={updateClip}
-                    media={!previewClip ? (selectedMedia ?? undefined) : undefined}
+                    media={selectedMedia ?? undefined}
                     assets={assets}
                     sequenceSize={sequence}
                     onSetSequence={setSequence}
@@ -294,8 +276,6 @@ export function EditorWorkspace({
                     onDeleteClip={deleteClip}
                     playing={playing}
                     onTogglePlay={togglePlayback}
-                    isMuted={isPreviewClipMuted}
-                    volume={previewClipVolume}
                   />
                 </Panel>
                 <Separator
@@ -305,24 +285,23 @@ export function EditorWorkspace({
                 />
                 <Panel id="inspector" defaultSize="25%" minSize="220px" maxSize="40%" className="resize-panel-content">
                   <InspectorPanel
-                    clip={selectedClip ?? previewClip}
+                    clip={selectedClip}
                     selectedMedia={selectedMedia}
                     assets={assets}
-                    playhead={playhead}
                     sequenceSize={sequence}
                     onSeek={setPlayhead}
                     readOnly={selectedClipReadOnly}
                     onAddSelected={() => {
-                      if (selectedMedia) addMediaToTimeline(selectedMedia, playhead)
+                      if (selectedMedia) addMediaToTimeline(selectedMedia, usePlayheadStore.getState().time)
                     }}
                     onAddTextClip={(presetId) => {
-                      addTextClip({ presetId: presetId ?? 'cine-title-bold', at: playhead })
+                      addTextClip({ presetId: presetId ?? 'cine-title-bold', at: usePlayheadStore.getState().time })
                       toast.success(t('Capa de texto añadida', 'Text layer added'))
                     }}
                     onUpdateClip={updateClip}
                     onCopyClipName={(name) => void copyClipName(name)}
                     onSplitAtPlayhead={() => {
-                      if (selectedClip && !selectedClipReadOnly) splitClip(selectedClip.id, playhead)
+                      if (selectedClip && !selectedClipReadOnly) splitClip(selectedClip.id, usePlayheadStore.getState().time)
                     }}
                     onDuplicateClip={() => {
                       if (selectedClip && !selectedClipReadOnly) {
@@ -386,7 +365,6 @@ export function EditorWorkspace({
               markers={markers}
               selected={selectedClipId ?? ''}
               selectedIds={selectedClipIds}
-              playhead={playhead}
               zoom={zoom}
               frameRate={frameRate}
               snap={snapToFrames}
@@ -418,11 +396,11 @@ export function EditorWorkspace({
                 if (fId) toast.success(t('Fotograma congelado insertado', 'Frozen frame inserted'))
               }}
               onAddTextClip={() => {
-                addTextClip({ presetId: 'hormozi-karaoke', at: playhead })
+                addTextClip({ presetId: 'hormozi-karaoke', at: usePlayheadStore.getState().time })
                 toast.success(t('Texto animado añadido en el cabezal', 'Animated text added at playhead'))
               }}
               onAddAdjustmentLayer={() => {
-                addAdjustmentLayer(playhead)
+                addAdjustmentLayer(usePlayheadStore.getState().time)
                 toast.success(t('Capa FX añadida en el cabezal', 'FX Layer added at playhead'))
               }}
               onAutoSubtitles={() => {

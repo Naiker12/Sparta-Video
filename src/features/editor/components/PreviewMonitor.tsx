@@ -3,7 +3,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Film, Monitor, Pa
 import { Spinner } from '../../../shared/ui/spinner'
 import { cn } from '../../../shared/lib/utils'
 import { ActionMenu } from './ActionMenu'
-import type { Clip, EffectInstance, MediaItem, TimelineMarker } from '../model'
+import type { Clip, EffectInstance, MediaItem, TimelineMarker, Track } from '../model'
+import { usePlayheadStore } from '../playback/playhead-store'
 import { formatTimecode, parseTimecode } from '../timecode'
 import { t } from '../../../shared/i18n/locale'
 import { loadMediaSource } from '../services/media-storage'
@@ -16,7 +17,9 @@ import { getEffectsCSSFilter } from '../effects/pixel-effects'
 import { computeMaskClipPath } from '../services/mask-service'
 
 type Props = {
-  playhead: number
+  tracks?: Track[]
+  mutedTracks?: string[]
+  playhead?: number
   frameRate: number
   duration: number
   clip?: Clip
@@ -72,15 +75,17 @@ function getPreviewEffectOverlays(effects?: EffectInstance[]): PreviewEffectOver
 }
 
 export function PreviewMonitor({
-  playhead,
+  tracks,
+  mutedTracks = [],
+  playhead: playheadProp,
   frameRate,
   duration,
-  clip,
-  visualClips = [],
-  adjustmentLayers = [],
-  textOverlays = [],
+  clip: clipProp,
+  visualClips: visualClipsProp = [],
+  adjustmentLayers: adjustmentLayersProp = [],
+  textOverlays: textOverlaysProp = [],
   selectedClipId,
-  media,
+  media: mediaProp,
   assets,
   markers,
   sequenceSize = { width: 1920, height: 1080 },
@@ -92,9 +97,85 @@ export function PreviewMonitor({
   onTogglePlay,
   onSelectClip,
   onUpdateClip,
-  isMuted = false,
-  volume = 1,
+  isMuted: isMutedProp = false,
+  volume: volumeProp = 1,
 }: Props) {
+  const storePlayhead = usePlayheadStore((state) => state.time)
+  const playhead = playheadProp ?? storePlayhead
+
+  const visualClips = useMemo(() => {
+    if (!tracks) return visualClipsProp
+    return tracks
+      .map((track, trackOrder) => ({ track, trackOrder }))
+      .filter(({ track }) => track.kind === 'video' && !mutedTracks.includes(track.id))
+      .reverse()
+      .flatMap(({ track, trackOrder }) =>
+        track.clips
+          .filter(
+            (c) =>
+              c.kind !== 'adjustment' &&
+              c.text === undefined &&
+              c.thumbnail !== 'text-overlay' &&
+              playhead >= c.start &&
+              playhead < c.start + c.duration,
+          )
+          .map((c) => ({ ...c, trackId: track.id, trackOrder })),
+      )
+  }, [tracks, mutedTracks, playhead, visualClipsProp])
+
+  const clip = useMemo(() => {
+    if (!tracks) return clipProp
+    return tracks
+      .filter((track) => track.kind === 'video' && !mutedTracks.includes(track.id))
+      .reduce<Clip | undefined>((active, track) => {
+        const current = track.clips
+          .filter(
+            (c) =>
+              playhead >= c.start &&
+              playhead < c.start + c.duration &&
+              c.text === undefined &&
+              c.thumbnail !== 'text-overlay' &&
+              c.kind !== 'adjustment',
+          )
+          .sort((left, right) => left.start - right.start)
+          .at(-1)
+        return current ?? active
+      }, undefined)
+  }, [tracks, mutedTracks, playhead, clipProp])
+
+  const adjustmentLayers = useMemo(() => {
+    if (!tracks) return adjustmentLayersProp
+    return tracks
+      .map((track, trackOrder) => ({ track, trackOrder }))
+      .filter(({ track }) => track.kind === 'video' && !mutedTracks.includes(track.id))
+      .flatMap(({ track, trackOrder }) =>
+        track.clips
+          .filter((c) => c.kind === 'adjustment' && playhead >= c.start && playhead < c.start + c.duration)
+          .map((c) => ({ ...c, trackId: track.id, trackOrder })),
+      )
+  }, [tracks, mutedTracks, playhead, adjustmentLayersProp])
+
+  const textOverlays = useMemo(() => {
+    if (!tracks) return textOverlaysProp
+    return tracks
+      .filter((track) => track.kind === 'video' && !mutedTracks.includes(track.id))
+      .flatMap((track) =>
+        track.clips.filter(
+          (c) =>
+            playhead >= c.start &&
+            playhead < c.start + c.duration &&
+            (c.text !== undefined || c.thumbnail === 'text-overlay'),
+        ),
+      )
+  }, [tracks, mutedTracks, playhead, textOverlaysProp])
+
+  const media = !clip ? mediaProp : undefined
+  const isMuted = tracks && clip
+    ? mutedTracks.some((id) => tracks.find((tr) => tr.id === id)?.clips.some((c) => c.id === clip.id))
+    : isMutedProp
+  const volume = tracks && clip
+    ? (clip.volume !== undefined ? Math.max(0, Math.min(1.5, clip.volume / 100)) : 1)
+    : volumeProp
   const [safeMargins] = useState(false)
   const [thirds] = useState(false)
   const [zoom, setZoom] = useState<ZoomPreset>('fit')

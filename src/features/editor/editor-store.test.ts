@@ -441,4 +441,93 @@ describe('editor project operations', () => {
     expect(useEditorStore.getState().selectedClipIds).toHaveLength(0)
     expect(useEditorStore.getState().selectedClipId).toBe('')
   })
+
+  it('uses structural sharing and O(1) reference snapshots without mutating frozen state', () => {
+    const deepFreeze = <T,>(obj: T): T => {
+      if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
+        Object.freeze(obj)
+        for (const value of Object.values(obj as Record<string, unknown>)) {
+          deepFreeze(value)
+        }
+      }
+      return obj
+    }
+
+    const before = useEditorStore.getState()
+    deepFreeze(before.tracks)
+    const prevTracks = before.tracks
+    const prevUntouchedTrack = before.tracks[1]
+    const prevUntouchedClip = before.tracks[0].clips.find((c) => c.id !== 'c1')
+
+    // Update a single clip on track 0
+    before.updateClip('c1', { opacity: 75 })
+    const afterUpdate = useEditorStore.getState()
+
+    // Snapshot stores exact reference O(1)
+    expect(afterUpdate.past.at(-1)?.tracks).toBe(prevTracks)
+    // Untouched track keeps exact reference
+    expect(afterUpdate.tracks[1]).toBe(prevUntouchedTrack)
+    // Untouched clip on modified track keeps exact reference
+    if (prevUntouchedClip) {
+      expect(afterUpdate.tracks[0].clips.find((c) => c.id === prevUntouchedClip.id)).toBe(prevUntouchedClip)
+    }
+
+    // Move clip on frozen state must not throw
+    deepFreeze(afterUpdate.tracks)
+    afterUpdate.moveClip('c1', 1.5)
+    expect(useEditorStore.getState().tracks[1]).toBe(prevUntouchedTrack)
+
+    // Subtitle overlap sanitization must not mutate existing frozen clips
+    const subCount = useEditorStore.getState().addSubtitleSequence([
+      { text: 'Uno', start: 0, duration: 2 },
+      { text: 'Dos', start: 1, duration: 2 },
+    ])
+    expect(subCount).toBe(2)
+    deepFreeze(useEditorStore.getState().tracks)
+    useEditorStore.getState().addSubtitleSequence([{ text: 'Tres', start: 0.5, duration: 2 }], { replaceExisting: false })
+
+    // Undo all 4 actions restores exact previous reference
+    useEditorStore.getState().undo()
+    useEditorStore.getState().undo()
+    useEditorStore.getState().undo()
+    useEditorStore.getState().undo()
+    expect(useEditorStore.getState().tracks).toBe(prevTracks)
+  })
+
+  it('keeps untouched clips shared by reference across 200-clip edits', () => {
+    const store = useEditorStore.getState()
+    store.resetProject()
+    const clips = Array.from({ length: 200 }, (_, i) => ({
+      id: `bulk-${i}`,
+      title: `Clip ${i}`,
+      start: i * 2,
+      duration: 1.8,
+      color: 'blue',
+      thumbnail: 'harbor',
+      kind: 'video' as const,
+      opacity: 100,
+    }))
+    useEditorStore.setState({
+      tracks: [
+        { id: 'v1', name: 'Video 01', kind: 'video', clips },
+        { id: 'a1', name: 'Audio 01', kind: 'audio', clips: [] },
+      ],
+      past: [],
+      future: [],
+    })
+
+    const initial = useEditorStore.getState()
+    const initialAudioTrack = initial.tracks[1]
+    const initialOtherClip = initial.tracks[0].clips[199]
+
+    const t0 = performance.now()
+    initial.moveClip('bulk-0', 0.25)
+    const elapsedMs = performance.now() - t0
+
+    const next = useEditorStore.getState()
+    expect(next.tracks[1]).toBe(initialAudioTrack)
+    expect(next.tracks[0].clips[199]).toBe(initialOtherClip)
+    expect(next.past[0].tracks).toBe(initial.tracks)
+    expect(elapsedMs).toBeLessThan(50)
+  })
 })

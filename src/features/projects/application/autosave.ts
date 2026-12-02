@@ -31,7 +31,8 @@ export class ProjectAutosave {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
   private pendingPromise: Promise<void> | null = null
   private isDestroyed = false
-  private lastSavedJson = ''
+  private dirtyVersion = 0
+  private savedVersion = 0
 
   constructor(options: AutosaveOptions) {
     this.projectId = options.projectId
@@ -40,12 +41,6 @@ export class ProjectAutosave {
     this.repo = options.repo ?? defaultProjectRepository
     this.debounceMs = options.debounceMs ?? 600
     this.onStatusChange = options.onStatusChange
-
-    try {
-      this.lastSavedJson = JSON.stringify(this.getState())
-    } catch {
-      this.lastSavedJson = ''
-    }
   }
 
   getStatus(): AutosaveStatus {
@@ -65,6 +60,7 @@ export class ProjectAutosave {
 
   scheduleSave(): void {
     if (this.isDestroyed) return
+    this.dirtyVersion += 1
     this.setStatus('unsaved')
 
     if (this.debounceTimer) {
@@ -91,13 +87,13 @@ export class ProjectAutosave {
       if (this.isDestroyed) return
     }
 
-    const currentState = this.getState()
-    const currentJson = JSON.stringify(currentState)
-
-    // Skip redundant save if content hasn't changed
-    if (currentJson === this.lastSavedJson && this.status === 'saved') {
+    // Skip redundant save if no changes were scheduled since last successful save
+    if (this.dirtyVersion === this.savedVersion && this.status === 'saved') {
       return
     }
+
+    const targetVersion = this.dirtyVersion
+    const currentState = this.getState()
 
     this.setStatus('saving')
 
@@ -117,8 +113,8 @@ export class ProjectAutosave {
         }
 
         await this.repo.saveProject(record)
-        this.lastSavedJson = currentJson
-        this.setStatus('saved')
+        this.savedVersion = targetVersion
+        this.setStatus(this.dirtyVersion === this.savedVersion ? 'saved' : 'unsaved')
       } catch (err) {
         console.error('Autosave error:', err)
         this.setStatus('error')

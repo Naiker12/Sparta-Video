@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { usePlayheadStore } from '../playback/playhead-store'
 import { AudioLines, Bookmark, CopyPlus, Eye, Film, LockKeyhole, Magnet, MoreHorizontal, MousePointer2, Plus, Scan, Scissors, Search, Snowflake, Trash2, Type, Upload, Video, Volume2, VolumeX } from 'lucide-react'
 import { IconNleFx } from './StudioIcons'
 import { Menu } from '@base-ui/react/menu'
@@ -11,7 +12,7 @@ import { extractVideoFilmstrip, getFilmstripFramesForClip, type FilmstripData } 
 import { cn } from '../../../shared/lib/utils'
 
 type Props = {
-  tracks: Track[]; assets: MediaItem[]; markers: TimelineMarker[]; selected: string; playhead: number; zoom: number; frameRate: number; snap: boolean; expanded: boolean; tool: 'select' | 'razor'
+  tracks: Track[]; assets: MediaItem[]; markers: TimelineMarker[]; selected: string; zoom: number; frameRate: number; snap: boolean; expanded: boolean; tool: 'select' | 'razor'
   selectedIds?: string[]
   onSelect: (id: string, options?: { toggle?: boolean; append?: boolean }) => void
   onSelectMultipleClips?: (ids: string[], options?: { toggle?: boolean; append?: boolean }) => void
@@ -34,8 +35,25 @@ type Gesture = { id: string; startX: number; originalStart: number; originalDura
 type GestureFeedback = { id: string; mode: Gesture['mode']; start: number; duration: number; originalStart: number; originalDuration: number }
 type SnapFeedback = { time: number; target: string }
 
-export function TimelinePanel({ tracks, assets, markers, selected, selectedIds, playhead, zoom, frameRate, snap, expanded, tool, mutedTracks, lockedTracks, onSelect, onSelectMultipleClips, onClearSelection, onDeleteSelectedClips, onSeek, onZoom, onMuteTrack, onLockTrack, onAddTrack, onAddMedia, onMoveClip, onMoveClipToNewTrack, onSplitClip, onDeleteClip, onDuplicateClip, onFreezeFrame, onAddTextClip, onAddAdjustmentLayer, onAutoSubtitles, onClearSubtitles, onPackClips, onAutoMarkers, onAutoAudio, onAddMarker, onRemoveMarker, onToggleSnap, onToggleExpanded, onSetTool, onImportFiles, onApplyTransition }: Props) {
+function TimelinePanelImpl({ tracks, assets, markers, selected, selectedIds, zoom, frameRate, snap, expanded, tool, mutedTracks, lockedTracks, onSelect, onSelectMultipleClips, onClearSelection, onDeleteSelectedClips, onSeek, onZoom, onMuteTrack, onLockTrack, onAddTrack, onAddMedia, onMoveClip, onMoveClipToNewTrack, onSplitClip, onDeleteClip, onDuplicateClip, onFreezeFrame, onAddTextClip, onAddAdjustmentLayer, onAutoSubtitles, onClearSubtitles, onPackClips, onAutoMarkers, onAutoAudio, onAddMarker, onRemoveMarker, onToggleSnap, onToggleExpanded, onSetTool, onImportFiles, onApplyTransition }: Props) {
   const scale = 31 * zoom
+  const playheadRef = useRef<HTMLDivElement>(null)
+  const playheadTimeRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const applyPlayhead = (time: number) => {
+      const px = time * scale
+      if (playheadRef.current) {
+        playheadRef.current.style.transform = `translateX(${px}px)`
+      }
+      if (playheadTimeRef.current) {
+        playheadTimeRef.current.textContent = formatTimecode(time, frameRate)
+        playheadTimeRef.current.classList.toggle('playhead-time-start', px < 72)
+      }
+    }
+    applyPlayhead(usePlayheadStore.getState().time)
+    return usePlayheadStore.subscribe((state) => applyPlayhead(state.time))
+  }, [scale, frameRate])
   const sequenceDuration = Math.max(0, ...tracks.flatMap((track) => track.clips.map((clip) => clip.start + clip.duration)), ...markers.map((marker) => marker.time))
   const rulerDuration = Math.max(10, sequenceDuration + 2)
   const rulerTickCount = Math.ceil(rulerDuration) + 1
@@ -177,7 +195,7 @@ export function TimelinePanel({ tracks, assets, markers, selected, selectedIds, 
       if (snap) {
         nextStart = Math.round(nextStart * frameRate) / frameRate
         if (active.mode !== 'move') nextDuration = Math.max(1 / frameRate, Math.round(nextDuration * frameRate) / frameRate)
-        const candidates: { time: number; target: string }[] = [{ time: playhead, target: 'Cabezal' }, ...markers.map((marker) => ({ time: marker.time, target: `Marcador: ${marker.label}` })), ...tracks.flatMap((track) => track.clips.filter((other) => other.id !== active.id).flatMap((other) => [{ time: other.start, target: `Inicio: ${other.title}` }, { time: other.start + other.duration, target: `Final: ${other.title}` }]))]
+        const candidates: { time: number; target: string }[] = [{ time: usePlayheadStore.getState().time, target: 'Cabezal' }, ...markers.map((marker) => ({ time: marker.time, target: `Marcador: ${marker.label}` })), ...tracks.flatMap((track) => track.clips.filter((other) => other.id !== active.id).flatMap((other) => [{ time: other.start, target: `Inicio: ${other.title}` }, { time: other.start + other.duration, target: `Final: ${other.title}` }]))]
         const movingPoints = active.mode === 'move' ? [{ time: nextStart, edge: 'start' as const }, { time: nextStart + nextDuration, edge: 'end' as const }] : [{ time: active.mode === 'trim-right' ? nextStart + nextDuration : nextStart, edge: active.mode === 'trim-right' ? 'end' as const : 'start' as const }]
         const match = candidates.flatMap((target) => movingPoints.map((movingPoint) => ({ target, edge: movingPoint.edge, distance: Math.abs(target.time - movingPoint.time) * scale }))).reduce<{ target: { time: number; target: string } | null; edge: 'start' | 'end'; distance: number }>((best, current) => current.distance <= 8 && current.distance < best.distance ? { target: current.target, edge: current.edge, distance: current.distance } : best, { target: null, edge: 'start', distance: Number.POSITIVE_INFINITY })
         if (match.target) {
@@ -436,7 +454,7 @@ export function TimelinePanel({ tracks, assets, markers, selected, selectedIds, 
         )}
         <button
           type="button"
-          onClick={() => onAddMarker(playhead)}
+          onClick={() => onAddMarker(usePlayheadStore.getState().time)}
           className="w-7 h-7 rounded-[6px] flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-input border-0 transition-colors cursor-pointer"
           title={t('Añadir marcador (M)', 'Add marker (M)')}
         >
@@ -484,7 +502,7 @@ export function TimelinePanel({ tracks, assets, markers, selected, selectedIds, 
                 {onAddTrack && <Menu.Item className="action-menu-item" onClick={() => onAddTrack('video')}><Plus size={14} />{t('Añadir pista de video', 'Add video track')}</Menu.Item>}
                 {onAddTrack && <Menu.Item className="action-menu-item" onClick={() => onAddTrack('audio')}><Plus size={14} />{t('Añadir pista de audio', 'Add audio track')}</Menu.Item>}
                 {onDuplicateClip && <Menu.Item className="action-menu-item" disabled={!selected} onClick={() => selected && onDuplicateClip(selected)}><CopyPlus size={14} />{t('Duplicar clip seleccionado', 'Duplicate selected clip')}</Menu.Item>}
-                {onFreezeFrame && <Menu.Item className="action-menu-item" disabled={!selected} onClick={() => selected && onFreezeFrame(selected, playhead)}><Snowflake size={14} />{t('Congelar fotograma en el cabezal', 'Freeze frame at playhead')}</Menu.Item>}
+                {onFreezeFrame && <Menu.Item className="action-menu-item" disabled={!selected} onClick={() => selected && onFreezeFrame(selected, usePlayheadStore.getState().time)}><Snowflake size={14} />{t('Congelar fotograma en el cabezal', 'Freeze frame at playhead')}</Menu.Item>}
                 {onPackClips && <Menu.Item className="action-menu-item" onClick={onPackClips}><Scan size={14} />{t('Compactar huecos de la pista', 'Pack gaps in track')}</Menu.Item>}
                 {onAutoMarkers && <Menu.Item className="action-menu-item" onClick={onAutoMarkers}><Bookmark size={14} />{t('Crear marcadores de escena', 'Create scene markers')}</Menu.Item>}
                 {onAutoAudio && <Menu.Item className="action-menu-item" onClick={onAutoAudio}><Volume2 size={14} />{t('Equilibrar mezcla y fundidos', 'Balance mix and fades')}</Menu.Item>}
@@ -725,12 +743,14 @@ export function TimelinePanel({ tracks, assets, markers, selected, selectedIds, 
               }}
             />
           )}
-          <div className="playhead" style={{ left: `${playhead * scale}px` }}><i /><span className="playhead-line" /><b className={`playhead-time ${playhead * scale < 72 ? 'playhead-time-start' : ''}`}>{formatTimecode(playhead, frameRate)}</b></div>
+          <div ref={playheadRef} className="playhead" style={{ left: 0, transform: `translateX(${usePlayheadStore.getState().time * scale}px)` }}><i /><span className="playhead-line" /><b ref={playheadTimeRef} className={`playhead-time ${usePlayheadStore.getState().time * scale < 72 ? 'playhead-time-start' : ''}`}>{formatTimecode(usePlayheadStore.getState().time, frameRate)}</b></div>
         </div>
       </div>
     </div>
   </section>
 }
+
+export const TimelinePanel = memo(TimelinePanelImpl)
 
 function getRulerStep(pixelsPerSecond: number) {
   const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]

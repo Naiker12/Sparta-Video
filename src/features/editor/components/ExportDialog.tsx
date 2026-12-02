@@ -24,10 +24,8 @@ import type { MediaItem, Track } from '../model'
 import type { ExportPresetId, ExportSettings, RenderProgress } from '../services/contracts'
 import {
   EXPORT_PRESETS,
-  downloadRenderResult,
   getDefaultExportSettings,
-  renderSequence,
-} from '../services/export-engine'
+} from '../services/export-presets'
 import { loadMediaPreview } from '../services/media-storage'
 import { t, useLanguage } from '../../../shared/i18n/locale'
 import { formatTimecode } from '../timecode'
@@ -190,6 +188,7 @@ export function ExportDialog({
     setIsExporting(true)
 
     try {
+      const { renderSequence, downloadRenderResult } = await import('../services/export-engine')
       const result = await renderSequence({
         tracks,
         assets,

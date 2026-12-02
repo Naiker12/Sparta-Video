@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -54,9 +54,10 @@ import {
   IconNleMontage,
 } from './StudioIcons'
 import { useEditorStore } from '../editor-store'
+import { usePlayheadStore } from '../playback/playhead-store'
 import { AI_PREFS_EVENT } from '../services/ai-preferences'
 import { readProviderRegistry, supportsTextChatKind, type ProviderRegistry } from '../services/ai-provider-registry'
-import { sendAIChat, type AnalysisDepth } from '../services/ai-chat'
+import { cancelAIChat, streamAIChat, type AnalysisDepth, type ChatPhase } from '../services/ai-chat'
 import {
   createEmptyThread,
   deriveThreadTitle,
@@ -205,9 +206,9 @@ function getAssignedModel(registry: ProviderRegistry, key: string) {
   return profile && model ? { profile, model } : null
 }
 
-export function AssistantPanel(props: Props) {
+export const AssistantPanel = memo(function AssistantPanel(props: Props) {
   return <AssistantPanelSession key={props.projectId ?? props.projectName} {...props} />
-}
+})
 
 function AssistantPanelSession({ open, onClose, projectName, projectId, activeMode, onModeChange }: Props) {
   const [internalMode, setInternalMode] = useState<Mode>('edit')
@@ -256,11 +257,6 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   const initialHistoryAnchorRef = useRef(true)
   const [showLatestButton, setShowLatestButton] = useState(false)
   const sequence = useEditorStore((state) => state.sequence)
-  const tracks = useEditorStore((state) => state.tracks)
-  const assets = useEditorStore((state) => state.assets)
-  const markers = useEditorStore((state) => state.markers)
-  const playhead = useEditorStore((state) => state.playhead)
-  const selectedClipId = useEditorStore((state) => state.selectedClipId)
   const transcript = useEditorStore((state) => state.transcript)
   const setTranscript = useEditorStore((state) => state.setTranscript)
   const splitClipRange = useEditorStore((state) => state.splitClipRange)
@@ -273,6 +269,12 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingDraft, setEditingDraft] = useState('')
+  const [streamPhase, setStreamPhase] = useState<ChatPhase>('readingContext')
+  const [streamPhaseDetail, setStreamPhaseDetail] = useState<string | undefined>(undefined)
+  const [streamReasoning, setStreamReasoning] = useState('')
+  const [streamText, setStreamText] = useState('')
+  const activeRequestIdRef = useRef<string | null>(null)
+  const abortControllerRef = useRef<AbortController | null>(null)
   const silenceSuggestions = useEditorStore((state) => state.silenceSuggestions)
   const setSilenceSuggestions = useEditorStore((state) => state.setSilenceSuggestions)
 
@@ -348,22 +350,21 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     })
   }
 
-  const selectedClip = useMemo(
-    () => tracks.flatMap((track) => track.clips).find((clip) => clip.id === selectedClipId),
-    [tracks, selectedClipId],
-  )
-
-  const projectContext = useMemo(() => {
+  const buildProjectContext = () => {
+    const state = useEditorStore.getState()
+    const currentPlayhead = usePlayheadStore.getState().time
+    const { tracks, assets, markers, selectedClipId, sequence: seq, transcript: cues, silenceSuggestions: pauses } = state
     const allClips = tracks.flatMap((track) => track.clips)
+    const selectedClip = allClips.find((clip) => clip.id === selectedClipId)
     const duration = Math.max(0, ...allClips.map((clip) => clip.start + clip.duration))
-    const ratio = sequence.width / Math.max(1, sequence.height)
+    const ratio = seq.width / Math.max(1, seq.height)
     const orientation = Math.abs(ratio - 9 / 16) < 0.08
       ? '9:16 vertical (Reels/TikTok/Shorts)'
       : Math.abs(ratio - 16 / 9) < 0.08
         ? '16:9 horizontal (YouTube/Desktop)'
         : Math.abs(ratio - 1) < 0.08
           ? '1:1 cuadrado'
-          : `${sequence.width}:${sequence.height}`
+          : `${seq.width}:${seq.height}`
     const textClips = allClips.filter((clip) => Boolean(clip.text))
     const videoClips = allClips.filter((clip) => clip.kind === 'video' && !clip.text)
     const audioClips = allClips.filter((clip) => clip.kind === 'audio')
@@ -391,11 +392,11 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     const markerSummary = markers.length
       ? markers.map((marker) => `${marker.time.toFixed(2)}s: ${marker.label}`).join('; ')
       : 'ninguno'
-    const transcriptSummary = transcript.length
-      ? transcript.slice(0, 12).map((cue) => `[${cue.start.toFixed(1)}s–${(cue.start + cue.duration).toFixed(1)}s] ${cue.text}`).join(' | ')
+    const transcriptSummary = cues.length
+      ? cues.slice(0, 12).map((cue) => `[${cue.start.toFixed(1)}s–${(cue.start + cue.duration).toFixed(1)}s] ${cue.text}`).join(' | ')
       : 'sin transcripción local'
-    const silenceSummary = silenceSuggestions.length
-      ? `${silenceSuggestions.length} pausas detectadas (${silenceSuggestions.reduce((acc, item) => acc + Math.max(0, item.end - item.start), 0).toFixed(1)} s removibles)`
+    const silenceSummary = pauses.length
+      ? `${pauses.length} pausas detectadas (${pauses.reduce((acc, item) => acc + Math.max(0, item.end - item.start), 0).toFixed(1)} s removibles)`
       : 'sin pausas analizadas'
     const diagnostics = [
       allClips.length === 0 ? 'Línea de tiempo vacía (proyecto nuevo)' : `${videoClips.length} clips visuales, ${audioClips.length} de audio, ${textClips.length} de texto/subtítulos`,
@@ -404,17 +405,17 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     ].filter(Boolean).join(' · ')
     return [
       `Proyecto: ${projectName}`,
-      `Secuencia: ${sequence.width}×${sequence.height} (${orientation}), ${sequence.frameRate} fps, duración actual ${duration.toFixed(2)} s.`,
+      `Secuencia: ${seq.width}×${seq.height} (${orientation}), ${seq.frameRate} fps, duración actual ${duration.toFixed(2)} s.`,
       `Diagnóstico rápido: ${diagnostics}.`,
-      `Cabezal: ${playhead.toFixed(2)} s. Clip seleccionado: ${selectedClip ? `${selectedClip.title} [id=${selectedClip.id}] en ${selectedClip.start.toFixed(2)} s, duración ${selectedClip.duration.toFixed(2)} s` : 'ninguno'}.`,
+      `Cabezal: ${currentPlayhead.toFixed(2)} s. Clip seleccionado: ${selectedClip ? `${selectedClip.title} [id=${selectedClip.id}] en ${selectedClip.start.toFixed(2)} s, duración ${selectedClip.duration.toFixed(2)} s` : 'ninguno'}.`,
       `Pistas y clips:\n${trackSummary || 'Sin pistas.'}`,
       `Medios catalogados: ${mediaSummary || 'ninguno'}.`,
       `Marcadores (${markers.length}): ${markerSummary}.`,
-      `Transcripción (${transcript.length} segmentos): ${transcriptSummary}. Silencios: ${silenceSummary}.`,
+      `Transcripción (${cues.length} segmentos): ${transcriptSummary}. Silencios: ${silenceSummary}.`,
       'Presets de texto disponibles en Sparta Video: hormozi-karaoke, capcut-pop-pill, cine-sub-minimal, editorial-hook, kinetic-neon-glow, lower-third-studio, typewriter-docu, bounce-viral.',
       'Este resumen no incluye rutas locales ni archivos fuente.',
     ].join('\n')
-  }, [projectName, sequence, tracks, assets, markers, playhead, selectedClip, transcript, silenceSuggestions])
+  }
 
   const commitThreads = (nextThreads: ChatThread[]) => {
     setThreads(nextThreads)
@@ -497,6 +498,66 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     toast.info(t('Conversación eliminada', 'Conversation deleted'))
   }
 
+  const stopCurrentRequest = () => {
+    const reqId = activeRequestIdRef.current
+    if (reqId) {
+      void cancelAIChat(reqId)
+      activeRequestIdRef.current = null
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+      abortControllerRef.current = null
+    }
+  }
+
+  const runChatRequest = async (history: ChatEntry[]) => {
+    if (!selected) return
+    const requestId = `chat-${crypto.randomUUID()}`
+    const controller = new AbortController()
+    activeRequestIdRef.current = requestId
+    abortControllerRef.current = controller
+    setStreamPhase('readingContext')
+    setStreamPhaseDetail(undefined)
+    setStreamReasoning('')
+    setStreamText('')
+    setRequesting(true)
+    try {
+      const answer = await streamAIChat({
+        requestId,
+        profile: selected.profile,
+        modelId: selected.model.id,
+        messages: history.map(({ role, content }) => ({ role, content })),
+        projectContext: buildProjectContext(),
+        mode: mode === 'create' ? 'create' : 'edit',
+        depth,
+        signal: controller.signal,
+        onEvent: (event) => {
+          if (event.type === 'phase') {
+            setStreamPhase(event.phase)
+            setStreamPhaseDetail(event.detail ?? undefined)
+          } else if (event.type === 'reasoning') {
+            setStreamReasoning((prev) => prev + event.text)
+          } else if (event.type === 'text') {
+            setStreamText((prev) => prev + event.delta)
+          }
+        },
+      })
+      const assistantMessage: ChatEntry = { id: crypto.randomUUID(), role: 'assistant', content: answer }
+      persist([...history, assistantMessage])
+    } catch (reason) {
+      const isCancelled = controller.signal.aborted || (reason instanceof Error && /cancel|abort/i.test(reason.message))
+      if (!isCancelled) {
+        setError(reason instanceof Error ? reason.message : String(reason))
+      }
+    } finally {
+      activeRequestIdRef.current = null
+      abortControllerRef.current = null
+      setRequesting(false)
+      setStreamReasoning('')
+      setStreamText('')
+    }
+  }
+
   const send = async () => {
     const clean = draft.trim()
     if (!clean || requesting || !selected) return
@@ -507,21 +568,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     setShowLatestButton(false)
     persist(next)
     scrollToMessageStart(userMessage.id)
-    setRequesting(true)
-    try {
-      const answer = await sendAIChat({
-        profile: selected.profile,
-        modelId: selected.model.id,
-        messages: next.map(({ role, content }) => ({ role, content })),
-        projectContext,
-        mode: mode === 'create' ? 'create' : 'edit',
-        depth,
-      })
-      const assistantMessage: ChatEntry = { id: crypto.randomUUID(), role: 'assistant', content: answer }
-      persist([...next, assistantMessage])
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
-    } finally { setRequesting(false) }
+    await runChatRequest(next)
   }
 
   const copyMessage = (id: string, text: string) => {
@@ -546,23 +593,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     setShowLatestButton(false)
     persist(trimmedHistory)
     scrollToMessageStart(updatedUser.id)
-    setRequesting(true)
-    try {
-      const answer = await sendAIChat({
-        profile: selected.profile,
-        modelId: selected.model.id,
-        messages: trimmedHistory.map(({ role, content }) => ({ role, content })),
-        projectContext,
-        mode: mode === 'create' ? 'create' : 'edit',
-        depth,
-      })
-      const assistantMessage: ChatEntry = { id: crypto.randomUUID(), role: 'assistant', content: answer }
-      persist([...trimmedHistory, assistantMessage])
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setRequesting(false)
-    }
+    await runChatRequest(trimmedHistory)
   }
 
   const regenerateLast = async () => {
@@ -865,7 +896,16 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             </Message>
           )
         })}
-        {requesting && <AssistantThinkingCard mode={mode === 'create' ? 'create' : 'edit'} />}
+        {requesting && (
+          <AssistantThinkingCard
+            mode={mode === 'create' ? 'create' : 'edit'}
+            phase={streamPhase}
+            phaseDetail={streamPhaseDetail}
+            reasoning={streamReasoning}
+            streamingText={streamText}
+            onStop={stopCurrentRequest}
+          />
+        )}
         {error && <p className="assistant-chat-error" role="alert">{error}</p>}
       </>}
     </div>

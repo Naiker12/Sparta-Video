@@ -1,5 +1,6 @@
 import { Archive, BookmarkPlus, Clapperboard, CopyPlus, FileDown, FileText, FileUp, Film, History, Maximize2, PlusCircle, Redo2, Scissors, Trash2, Undo2, Video } from 'lucide-react'
 import { ActionMenu } from '../components/ActionMenu'
+import { usePlayheadStore } from '../playback/playhead-store'
 import { t } from '../../../shared/i18n/locale'
 import { toast } from '../../../shared/ui/toast-service'
 
@@ -7,7 +8,6 @@ interface FileMenuProps {
   pastLength: number
   futureLength: number
   selectedClipId: string | null
-  playhead: number
   undo: () => void
   redo: () => void
   splitClip: (id: string, at: number) => void
@@ -32,7 +32,6 @@ export function FileMenu({
   pastLength,
   futureLength,
   selectedClipId,
-  playhead,
   undo,
   redo,
   splitClip,
@@ -184,7 +183,7 @@ export function FileMenu({
             icon: Scissors,
             disabled: !selectedClipId,
             onSelect: () => {
-              if (selectedClipId) splitClip(selectedClipId, playhead)
+              if (selectedClipId) splitClip(selectedClipId, usePlayheadStore.getState().time)
             },
           },
           {

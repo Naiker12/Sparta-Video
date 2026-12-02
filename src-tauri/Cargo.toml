@@ -13,10 +13,14 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-base64 = "0.22"
+dashmap = "6"
 keyring = { version = "3.6", features = ["windows-native"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "http2", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
-tokio = { version = "1", features = ["time"] }
+sparta-ai = { path = "../crates/sparta-ai" }
+sparta-core = { path = "../crates/sparta-core" }
+sparta-media = { path = "../crates/sparta-media" }
+tauri = { version = "2", features = ["protocol-asset"] }
+tokio = { version = "1", features = ["time", "rt-multi-thread"] }
+tokio-util = { version = "0.7", features = ["rt"] }

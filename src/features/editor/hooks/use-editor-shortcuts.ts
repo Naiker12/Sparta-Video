@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useEditorStore } from '../editor-store'
+import { usePlayheadStore } from '../playback/playhead-store'
 import { t } from '../../../shared/i18n/locale'
 import { toast } from '../../../shared/ui/toast-service'
 
@@ -101,10 +102,10 @@ export function useEditorShortcuts({
       }
 
       if (event.key === 'ArrowLeft') {
-        setPlayhead(useEditorStore.getState().playhead - (event.shiftKey ? 1 : 1 / useEditorStore.getState().sequence.frameRate))
+        setPlayhead(usePlayheadStore.getState().time - (event.shiftKey ? 1 : 1 / useEditorStore.getState().sequence.frameRate))
       }
       if (event.key === 'ArrowRight') {
-        setPlayhead(useEditorStore.getState().playhead + (event.shiftKey ? 1 : 1 / useEditorStore.getState().sequence.frameRate))
+        setPlayhead(usePlayheadStore.getState().time + (event.shiftKey ? 1 : 1 / useEditorStore.getState().sequence.frameRate))
       }
       if (event.key === 'Home') {
         event.preventDefault()
@@ -149,14 +150,14 @@ export function useEditorShortcuts({
         const st = useEditorStore.getState()
         if (st.selectedClipId) {
           event.preventDefault()
-          splitClip(st.selectedClipId, st.playhead)
+          splitClip(st.selectedClipId, usePlayheadStore.getState().time)
         }
       }
       if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         const st = useEditorStore.getState()
         if (st.selectedClipId) {
           event.preventDefault()
-          const frozenId = freezeFrame(st.selectedClipId, st.playhead)
+          const frozenId = freezeFrame(st.selectedClipId, usePlayheadStore.getState().time)
           if (frozenId) toast.success(t('Fotograma congelado insertado', 'Frozen frame inserted'))
         }
       }
@@ -166,7 +167,7 @@ export function useEditorShortcuts({
       }
       if (event.key.toLowerCase() === 'c') setActiveTool('razor')
       if (event.key.toLowerCase() === 'v') setActiveTool('select')
-      if (event.key.toLowerCase() === 'm') addMarker(useEditorStore.getState().playhead)
+      if (event.key.toLowerCase() === 'm') addMarker(usePlayheadStore.getState().time)
     }
 
     window.addEventListener('keydown', onKeyDown)

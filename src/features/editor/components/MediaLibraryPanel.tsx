@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Check, ChevronDown, Layers, Layers2, LayoutGrid, List, MoreHorizontal, Palette, Pencil, Plus, Search, Shuffle, SlidersHorizontal, Trash2, Type, Upload, Video, X } from 'lucide-react'
 import { Spinner } from '../../../shared/ui/spinner'
@@ -58,7 +58,7 @@ type Props = {
   onImportFiles: (files: FileList | File[]) => void
 }
 
-export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles = false, subtitleProgressText, importStatus, onSelect, onAdd, onAddTextClip, onAutoSubtitles, onApplySubtitlePreset, onClearSubtitles, onRename, onDelete, onRelink, onImport, onImportFiles }: Props) {
+function MediaLibraryPanelImpl({ assets, selectedMedia, isExtractingSubtitles = false, subtitleProgressText, importStatus, onSelect, onAdd, onAddTextClip, onAutoSubtitles, onApplySubtitlePreset, onClearSubtitles, onRename, onDelete, onRelink, onImport, onImportFiles }: Props) {
   const [dockTab, setDockTab] = useState<LibraryTab>('media')
   const [textCategory, setTextCategory] = useState<'all' | TextPresetCategory>('all')
   const [filterCategory, setFilterCategory] = useState<string>('all')
@@ -1190,3 +1190,5 @@ export function MediaLibraryPanel({ assets, selectedMedia, isExtractingSubtitles
     </aside>
   )
 }
+
+export const MediaLibraryPanel = memo(MediaLibraryPanelImpl)

@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getSessionKey, type ProviderProfile } from './ai-provider-registry'
 
 export type ImageAspectRatio = '16:9' | '9:16' | '1:1'
@@ -21,6 +22,26 @@ export async function generateAIImage(input: {
   signal?: AbortSignal
 }): Promise<{ blob: Blob; mimeType: string; extension: 'png' | 'jpg' }> {
   const { profile, modelId, prompt, aspectRatio, signal } = input
+
+  // Desktop (Tauri): route through Rust so WebView CSP never blocks provider APIs and keys stay in keyring.
+  if (isTauri()) {
+    const native = await invoke<{ dataBase64: string; mimeType: string; extension: string }>('generate_ai_image', {
+      request: {
+        profileId: profile.id,
+        kind: profile.kind,
+        baseUrl: profile.baseUrl,
+        modelId,
+        prompt,
+        aspectRatio,
+      },
+    })
+    return {
+      blob: base64ToBlob(native.dataBase64, native.mimeType),
+      mimeType: native.mimeType,
+      extension: native.extension === 'jpg' ? 'jpg' : 'png',
+    }
+  }
+
   const base = profile.baseUrl.replace(/\/+$/, '')
   const apiKey = getSessionKey(profile.id)
 

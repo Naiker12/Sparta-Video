@@ -44,40 +44,52 @@ import {
 } from '../../../shared/ui/ai-elements'
 import { t } from '../../../shared/i18n/locale'
 import { formatOperationLabel, type AIOperation, type AIProposal, type AIVideoGuide } from '../services/ai-operations'
+import type { ChatPhase } from '../services/ai-chat'
 import { runGuideProductionPipeline, type SubagentStageState } from '../services/production-pipeline'
 
-const CREATE_THINKING_STEPS = [
-  () => t('Analizando idea y formato del proyecto', 'Analyzing idea and project format'),
-  () => t('Diseñando gancho y estructura por escenas', 'Designing hook and scene structure'),
-  () => t('Generando guía previa de producción', 'Generating pre-production guide'),
-  () => t('Preparando operaciones para la línea de tiempo', 'Preparing timeline operations'),
-]
+const PHASE_ORDER: ChatPhase[] = ['readingContext', 'waitingProvider', 'generating', 'validating']
 
-const EDIT_THINKING_STEPS = [
-  () => t('Leyendo secuencia, pistas y clips', 'Reading sequence, tracks, and clips'),
-  () => t('Analizando ritmo, audio y cortes', 'Analyzing pacing, audio, and cuts'),
-  () => t('Evaluando subtítulos y marcadores', 'Evaluating captions and markers'),
-  () => t('Armando propuesta de edición', 'Building editing proposal'),
-]
+function getPhaseLabel(phase: ChatPhase): string {
+  switch (phase) {
+    case 'readingContext':
+      return t('Leyendo contexto del proyecto', 'Reading project context')
+    case 'waitingProvider':
+      return t('Esperando respuesta del modelo', 'Waiting for model response')
+    case 'generating':
+      return t('Generando respuesta', 'Generating response')
+    case 'validating':
+      return t('Validando propuesta', 'Validating proposal')
+  }
+}
 
-export function AssistantThinkingCard({ mode }: { mode: 'create' | 'edit' }) {
-  const steps = mode === 'create' ? CREATE_THINKING_STEPS : EDIT_THINKING_STEPS
-  const [stepIndex, setStepIndex] = useState(0)
+export function AssistantThinkingCard({
+  phase = 'waitingProvider',
+  phaseDetail,
+  reasoning,
+  streamingText,
+  onStop,
+}: {
+  mode: 'create' | 'edit'
+  phase?: ChatPhase
+  phaseDetail?: string
+  reasoning?: string
+  streamingText?: string
+  onStop?: () => void
+}) {
   const [elapsedSec, setElapsedSec] = useState(0)
   const [open, setOpen] = useState<boolean>(true)
+  const activeIndex = Math.max(0, PHASE_ORDER.indexOf(phase))
 
   useEffect(() => {
     const start = Date.now()
     const timer = window.setInterval(() => {
-      const sec = (Date.now() - start) / 1000
-      setElapsedSec(sec)
-      setStepIndex(Math.min(steps.length - 1, Math.floor(sec / 2.2)))
+      setElapsedSec((Date.now() - start) / 1000)
     }, 250)
     return () => window.clearInterval(timer)
-  }, [steps.length])
+  }, [])
 
   return (
-    <div role="status" aria-live="polite" className="ml-8 py-1.5">
+    <div role="status" aria-live="polite" className="ml-8 py-1.5 flex flex-col gap-1.5">
       <Trace>
         <TraceCollapsible open={open} onOpenChange={setOpen}>
           <TraceCollapsibleTrigger>
@@ -86,19 +98,31 @@ export function AssistantThinkingCard({ mode }: { mode: 'create' | 'edit' }) {
                 <Spinner className="size-3.5 text-muted-foreground" />
               </TraceIcon>
               <TraceTitle running>
-                {mode === 'create'
-                  ? t('Pensando', 'Thinking')
-                  : t('Pensando', 'Thinking')}
+                {getPhaseLabel(phase)}
               </TraceTitle>
-              <TraceDescription>{elapsedSec.toFixed(1)}s</TraceDescription>
+              <TraceDescription>
+                {phaseDetail ? `${phaseDetail} · ` : ''}{elapsedSec.toFixed(1)}s
+              </TraceDescription>
+              {onStop && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onStop()
+                  }}
+                  className="ml-auto px-2 py-0.5 rounded bg-secondary hover:bg-destructive/20 hover:text-destructive text-[10px] font-medium text-muted-foreground border border-border cursor-pointer transition-colors"
+                >
+                  {t('Detener', 'Stop')}
+                </button>
+              )}
             </TraceLine>
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent>
             <div className="flex flex-col gap-1">
-              {steps.slice(0, stepIndex + 1).map((getLabel, idx) => {
-                const isActive = idx === stepIndex
+              {PHASE_ORDER.slice(0, activeIndex + 1).map((stepPhase, idx) => {
+                const isActive = idx === activeIndex
                 return (
-                  <TraceLine key={idx} status={isActive ? 'running' : 'complete'}>
+                  <TraceLine key={stepPhase} status={isActive ? 'running' : 'complete'}>
                     <TraceIcon>
                       {isActive ? (
                         <Spinner className="size-3 text-muted-foreground" />
@@ -107,15 +131,26 @@ export function AssistantThinkingCard({ mode }: { mode: 'create' | 'edit' }) {
                       )}
                     </TraceIcon>
                     <span className={isActive ? 'shimmer text-[11px] font-medium' : 'text-[11px] text-muted-foreground'}>
-                      {getLabel()}
+                      {getPhaseLabel(stepPhase)}
+                      {isActive && phaseDetail ? ` (${phaseDetail})` : ''}
                     </span>
                   </TraceLine>
                 )
               })}
+              {reasoning && reasoning.trim().length > 0 && (
+                <div className="mt-1 px-2 py-1.5 rounded bg-muted/40 border border-border/60 text-[11px] text-muted-foreground whitespace-pre-wrap max-h-28 overflow-y-auto">
+                  {reasoning}
+                </div>
+              )}
             </div>
           </TraceCollapsibleContent>
         </TraceCollapsible>
       </Trace>
+      {streamingText && streamingText.trim().length > 0 && (
+        <div className="px-3 py-2 rounded-lg bg-card border border-border text-xs text-foreground whitespace-pre-wrap leading-relaxed">
+          {streamingText}
+        </div>
+      )}
     </div>
   )
 }

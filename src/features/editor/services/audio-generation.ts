@@ -58,6 +58,28 @@ export async function generateGeminiTTS(input: {
   signal?: AbortSignal
 }): Promise<{ blob: Blob; mimeType: string; extension: 'wav' | 'mp3' }> {
   const { profile, modelId, text, voiceName = 'Kore', signal } = input
+
+  // Desktop (Tauri): route through Rust so WebView CSP never blocks Gemini TTS and keys stay in keyring.
+  if (isTauri()) {
+    const native = await invoke<{ dataBase64: string; mimeType: string; extension: string }>('generate_gemini_tts', {
+      request: {
+        profileId: profile.id,
+        baseUrl: profile.baseUrl,
+        modelId,
+        text,
+        voiceName,
+      },
+    })
+    const rawBytes = base64ToBytes(native.dataBase64)
+    if (native.mimeType.includes('L16') || native.mimeType.includes('pcm')) {
+      const rateMatch = native.mimeType.match(/rate=(\d+)/)
+      const rate = rateMatch ? Number(rateMatch[1]) : 24000
+      return { blob: pcm16ToWavBlob(rawBytes, rate, 1), mimeType: 'audio/wav', extension: 'wav' }
+    }
+    const ext = native.extension === 'mp3' ? 'mp3' : 'wav'
+    return { blob: new Blob([rawBytes.buffer as ArrayBuffer], { type: native.mimeType }), mimeType: native.mimeType, extension: ext }
+  }
+
   const key = getSessionKey(profile.id)
   if (!key) {
     throw new Error('Introduce tu clave API de Google Gemini en Preferencias → IA y Proveedores para generar voz.')

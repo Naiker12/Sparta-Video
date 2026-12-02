@@ -12,7 +12,6 @@ interface TitleBarProps {
   futureLength: number
   canExport: boolean
   selectedClipId: string | null
-  playhead: number
   undo: () => void
   redo: () => void
   splitClip: (id: string, at: number) => void
@@ -43,7 +42,6 @@ export function TitleBar({
   futureLength,
   canExport,
   selectedClipId,
-  playhead,
   undo,
   redo,
   splitClip,
@@ -134,7 +132,6 @@ export function TitleBar({
           pastLength={pastLength}
           futureLength={futureLength}
           selectedClipId={selectedClipId}
-          playhead={playhead}
           undo={undo}
           redo={redo}
           splitClip={splitClip}

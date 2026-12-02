@@ -10,6 +10,7 @@ import type { ProjectPresetFormat } from '../features/projects/domain/project-fa
 import type { ProjectRecord } from '../features/projects/domain/project.types'
 import { ProjectAutosave } from '../features/projects/application/autosave'
 import { getPersistable, setProjectSaveStatus, useEditorStore } from '../features/editor/editor-store'
+import { usePlayheadStore } from '../features/editor/playback/playhead-store'
 import { generateProjectCover } from '../features/projects/application/cover-capture'
 import { PreferencesSheet } from '../features/editor/components/PreferencesSheet'
 import { t, useLanguage } from '../shared/i18n/locale'
@@ -43,7 +44,7 @@ export function AppRoot() {
         getWorkspace: () => {
           const st = useEditorStore.getState()
           return {
-            playhead: st.playhead,
+            playhead: usePlayheadStore.getState().time,
             zoom: st.zoom,
             selectedClipId: st.selectedClipId || null,
           }

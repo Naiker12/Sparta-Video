@@ -50,7 +50,6 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
   const selectedClipId = useEditorStore((state) => state.selectedClipId)
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds)
   const selectedMediaId = useEditorStore((state) => state.selectedMediaId)
-  const playhead = useEditorStore((state) => state.playhead)
   const playing = useEditorStore((state) => state.playing)
   const zoom = useEditorStore((state) => state.zoom)
   const past = useEditorStore((state) => state.past)
@@ -108,60 +107,6 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
   const effectiveDuration = sequenceDuration > 0 ? sequenceDuration : (selectedMedia?.durationSeconds ?? 0)
   const frameRate = sequence.frameRate
 
-  const activeVisualClips = tracks
-    .map((track, trackOrder) => ({ track, trackOrder }))
-    .filter(({ track }) => track.kind === 'video' && !mutedTracks.includes(track.id))
-    .reverse()
-    .flatMap(({ track, trackOrder }) =>
-      track.clips
-        .filter(
-          (clip) =>
-            clip.kind !== 'adjustment' &&
-            clip.text === undefined &&
-            clip.thumbnail !== 'text-overlay' &&
-            playhead >= clip.start &&
-            playhead < clip.start + clip.duration,
-        )
-        .map((clip) => ({ ...clip, trackId: track.id, trackOrder })),
-    )
-
-  const previewClip = tracks
-    .filter((track) => track.kind === 'video' && !mutedTracks.includes(track.id))
-    .reduce<NonNullable<typeof selectedClip> | undefined>((active, track) => {
-      const current = track.clips
-        .filter(
-          (clip) =>
-            playhead >= clip.start &&
-            playhead < clip.start + clip.duration &&
-            clip.text === undefined &&
-            clip.thumbnail !== 'text-overlay' &&
-            clip.kind !== 'adjustment',
-        )
-        .sort((left, right) => left.start - right.start)
-        .at(-1)
-      return current ?? active
-    }, undefined)
-
-  const activeAdjustmentLayers = tracks
-    .map((track, trackOrder) => ({ track, trackOrder }))
-    .filter(({ track }) => track.kind === 'video' && !mutedTracks.includes(track.id))
-    .flatMap(({ track, trackOrder }) =>
-      track.clips
-        .filter((clip) => clip.kind === 'adjustment' && playhead >= clip.start && playhead < clip.start + clip.duration)
-        .map((clip) => ({ ...clip, trackId: track.id, trackOrder })),
-    )
-
-  const activeTextOverlays = tracks
-    .filter((track) => track.kind === 'video' && !mutedTracks.includes(track.id))
-    .flatMap((track) =>
-      track.clips.filter(
-        (clip) =>
-          playhead >= clip.start &&
-          playhead < clip.start + clip.duration &&
-          (clip.text !== undefined || clip.thumbnail === 'text-overlay'),
-      ),
-    )
-
   const hasReadyAssets = assets.some((asset) => asset.status === 'ready')
   const hasTextClips = tracks.some((track) => track.clips.some((clip) => clip.text !== undefined || clip.thumbnail === 'text-overlay'))
   const hasTimelineClips = tracks.some((track) => track.clips.length > 0)
@@ -202,7 +147,6 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
     playing,
     effectiveDuration,
     frameRate,
-    playhead,
     tracks,
     assets,
     mutedTracks,
@@ -405,7 +349,6 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         futureLength={future.length}
         canExport={canExport}
         selectedClipId={selectedClipId}
-        playhead={playhead}
         undo={undo}
         redo={redo}
         splitClip={splitClip}
@@ -483,7 +426,6 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         selectedClipId={selectedClipId}
         selectedClipIds={selectedClipIds}
         selectedMediaId={selectedMediaId}
-        playhead={playhead}
         playing={playing}
         zoom={zoom}
         frameRate={frameRate}
@@ -493,13 +435,9 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         effectiveDuration={effectiveDuration}
         mutedTracks={mutedTracks}
         lockedTracks={lockedTracks}
-        previewClip={previewClip}
         selectedClip={selectedClip}
         selectedMedia={selectedMedia}
         selectedClipReadOnly={selectedClipReadOnly}
-        activeVisualClips={activeVisualClips}
-        activeAdjustmentLayers={activeAdjustmentLayers}
-        activeTextOverlays={activeTextOverlays}
         timelineExpanded={timelineExpanded}
         extractingSubtitles={extractingSubtitles}
         subtitleProgressText={subtitleProgressText}

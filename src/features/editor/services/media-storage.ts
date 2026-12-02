@@ -1,18 +1,45 @@
+import { native } from '../../../platform/native'
+
 const DATABASE = 'sparta-video-media-v1'
 const STORE = 'files'
 const PREVIEWS = 'previews'
 
+let dbPromise: Promise<IDBDatabase> | null = null
+
 function openDatabase(): Promise<IDBDatabase> {
-  if (!('indexedDB' in window)) return Promise.reject(new Error('El almacenamiento local de medios no está disponible.'))
-  return new Promise((resolve, reject) => {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.reject(new Error('El almacenamiento local de medios no está disponible.'))
+  }
+  if (dbPromise) return dbPromise
+
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 2)
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE)
       if (!request.result.objectStoreNames.contains(PREVIEWS)) request.result.createObjectStore(PREVIEWS)
     }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('No se pudo abrir el almacenamiento de medios.'))
+    request.onsuccess = () => {
+      const database = request.result
+      database.onversionchange = () => {
+        database.close()
+        dbPromise = null
+      }
+      database.onclose = () => {
+        dbPromise = null
+      }
+      resolve(database)
+    }
+    request.onerror = () => {
+      dbPromise = null
+      reject(request.error ?? new Error('No se pudo abrir el almacenamiento de medios.'))
+    }
+    request.onblocked = () => {
+      dbPromise = null
+      reject(new Error('El almacenamiento de medios está bloqueado por otra pestaña.'))
+    }
   })
+
+  return dbPromise
 }
 
 export async function storeMediaFile(id: string, file: File): Promise<void> {
@@ -23,7 +50,7 @@ export async function storeMediaFile(id: string, file: File): Promise<void> {
     transaction.oncomplete = () => resolve()
     transaction.onerror = () => reject(transaction.error ?? new Error('No se pudo guardar el medio.'))
     transaction.onabort = () => reject(transaction.error ?? new Error('Se canceló el guardado del medio.'))
-  }).finally(() => database.close())
+  })
 }
 
 export const storeImageFile = storeMediaFile
@@ -31,31 +58,39 @@ export const storeImageFile = storeMediaFile
 export async function loadMediaBlob(id: string): Promise<Blob | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) return null
   const database = await openDatabase()
-  try {
-    const blob = await new Promise<Blob | undefined>((resolve, reject) => {
-      const request = database.transaction(STORE, 'readonly').objectStore(STORE).get(id)
-      request.onsuccess = () => resolve(request.result as Blob | undefined)
-      request.onerror = () => reject(request.error ?? new Error('No se pudo leer el medio original.'))
-    })
-    return blob ?? null
-  } finally {
-    database.close()
-  }
+  const blob = await new Promise<Blob | undefined>((resolve, reject) => {
+    const request = database.transaction(STORE, 'readonly').objectStore(STORE).get(id)
+    request.onsuccess = () => resolve(request.result as Blob | undefined)
+    request.onerror = () => reject(request.error ?? new Error('No se pudo leer el medio original.'))
+  })
+  return blob ?? null
 }
 
-export async function loadMediaSource(id: string): Promise<string | null> {
+export async function loadMediaSource(id: string, localPath?: string): Promise<string | null> {
+  if (localPath) {
+    const assetUrl = native.resolveMediaUrl(localPath)
+    if (assetUrl) return assetUrl
+  }
   const blob = await loadMediaBlob(id)
   return blob ? URL.createObjectURL(blob) : null
 }
 
 const audioWaveformCache = new Map<string, Promise<number[] | null>>()
 
-export function loadAudioWaveform(id: string, bars = 92): Promise<number[] | null> {
-  const cacheKey = `${id}:${bars}`
+export function loadAudioWaveform(id: string, bars = 92, localPath?: string): Promise<number[] | null> {
+  const cacheKey = `${id}:${bars}:${localPath ?? ''}`
   const cached = audioWaveformCache.get(cacheKey)
   if (cached) return cached
 
   const waveform = (async () => {
+    if (localPath && native.isDesktop) {
+      try {
+        const peaks = await native.waveformPeaks(localPath, bars)
+        if (peaks && peaks.length > 0) return peaks
+      } catch {
+        /* fallback to IndexedDB decode below */
+      }
+    }
     const blob = await loadMediaBlob(id)
     if (!blob) return null
     const AudioContextConstructor = window.AudioContext
@@ -96,48 +131,44 @@ export async function storeMediaPreview(id: string, preview: Blob): Promise<void
     transaction.objectStore(PREVIEWS).put(preview, id)
     transaction.oncomplete = () => resolve()
     transaction.onerror = () => reject(transaction.error ?? new Error('No se pudo guardar la miniatura.'))
-  }).finally(() => database.close())
+  })
 }
 
 export async function loadMediaPreview(id: string): Promise<string | null> {
   const database = await openDatabase()
-  try {
-    const read = async (storeName: string) => new Promise<Blob | undefined>((resolve, reject) => {
-      const request = database.transaction(storeName, 'readonly').objectStore(storeName).get(id)
-      request.onsuccess = () => resolve(request.result as Blob | undefined)
-      request.onerror = () => reject(request.error ?? new Error('No se pudo leer la miniatura.'))
-    })
-    const previewBlob = await read(PREVIEWS)
-    if (previewBlob && previewBlob.size > 0) {
-      return URL.createObjectURL(previewBlob)
-    }
-
-    // Si no hay miniatura guardada en PREVIEWS, verificar el archivo original en STORE
-    const originalBlob = await read(STORE)
-    if (!originalBlob) return null
-
-    if (originalBlob.type.startsWith('image/')) {
-      return URL.createObjectURL(originalBlob)
-    }
-
-    // Para archivos de vídeo: generar miniatura inteligente al vuelo y guardarla en caché
-    if (originalBlob.type.startsWith('video/') || !originalBlob.type) {
-      try {
-        const file = new File([originalBlob], 'video-source.mp4', { type: originalBlob.type || 'video/mp4' })
-        const generated = await captureVideoThumbnail(file)
-        if (generated) {
-          await storeMediaPreview(id, generated).catch(() => { })
-          return URL.createObjectURL(generated)
-        }
-      } catch {
-        /* fallback silencioso */
-      }
-    }
-
-    return null
-  } finally {
-    database.close()
+  const read = async (storeName: string) => new Promise<Blob | undefined>((resolve, reject) => {
+    const request = database.transaction(storeName, 'readonly').objectStore(storeName).get(id)
+    request.onsuccess = () => resolve(request.result as Blob | undefined)
+    request.onerror = () => reject(request.error ?? new Error('No se pudo leer la miniatura.'))
+  })
+  const previewBlob = await read(PREVIEWS)
+  if (previewBlob && previewBlob.size > 0) {
+    return URL.createObjectURL(previewBlob)
   }
+
+  // Si no hay miniatura guardada en PREVIEWS, verificar el archivo original en STORE
+  const originalBlob = await read(STORE)
+  if (!originalBlob) return null
+
+  if (originalBlob.type.startsWith('image/')) {
+    return URL.createObjectURL(originalBlob)
+  }
+
+  // Para archivos de vídeo: generar miniatura inteligente al vuelo y guardarla en caché
+  if (originalBlob.type.startsWith('video/') || !originalBlob.type) {
+    try {
+      const file = new File([originalBlob], 'video-source.mp4', { type: originalBlob.type || 'video/mp4' })
+      const generated = await captureVideoThumbnail(file)
+      if (generated) {
+        await storeMediaPreview(id, generated).catch(() => { })
+        return URL.createObjectURL(generated)
+      }
+    } catch {
+      /* fallback silencioso */
+    }
+  }
+
+  return null
 }
 
 export async function removeStoredMedia(id: string): Promise<void> {
@@ -147,7 +178,7 @@ export async function removeStoredMedia(id: string): Promise<void> {
     transaction.objectStore(STORE).delete(id)
     transaction.oncomplete = () => resolve()
     transaction.onerror = () => reject(transaction.error ?? new Error('No se pudo quitar el archivo guardado.'))
-  }).finally(() => database.close())
+  })
 }
 
 export async function pruneStoredMedia(keepIds: string[]): Promise<void> {
@@ -163,7 +194,7 @@ export async function pruneStoredMedia(keepIds: string[]): Promise<void> {
     }
     transaction.oncomplete = () => resolve()
     transaction.onerror = () => reject(transaction.error ?? new Error('No se pudo limpiar la caché local.'))
-  }).finally(() => database.close())
+  })
 }
 
 export async function captureVideoThumbnail(file: File): Promise<Blob | null> {
