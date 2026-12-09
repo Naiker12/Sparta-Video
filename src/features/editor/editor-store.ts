@@ -35,7 +35,7 @@ export type EditorState = {
   moveSelectedClips: (deltaTime: number) => void
   selectMedia: (id: string) => void; setPlayhead: (time: number) => void
   setZoom: (zoom: number) => void; setPlaying: (playing: boolean) => void; addAssets: (assets: MediaItem[]) => void
-  updateAsset: (assetId: string, changes: Partial<Pick<MediaItem, 'title' | 'type' | 'detail' | 'thumb' | 'status' | 'durationSeconds' | 'width' | 'height'>>) => void; removeAsset: (assetId: string) => void
+  updateAsset: (assetId: string, changes: Partial<Pick<MediaItem, 'title' | 'type' | 'detail' | 'thumb' | 'status' | 'durationSeconds' | 'width' | 'height' | 'sourcePath' | 'proxyPath'>>) => void; removeAsset: (assetId: string) => void
   addMedia: (asset: MediaItem, at?: number, trackId?: string) => string
   addTextClip: (options?: AddTextClipOptions) => string
   addSubtitleSequence: (entries: SubtitleEntryInput[], options?: { replaceExisting?: boolean }) => number
@@ -54,6 +54,7 @@ export type EditorState = {
   deleteClip: (clipId: string) => void; duplicateClip: (clipId: string) => string; ripplePackTrack: (trackId?: string) => number; autoAudioBalance: () => number; autoSceneMarkers: () => number
   addMarker: (time: number, label?: string) => void; removeMarker: (markerId: string) => void; toggleSnap: () => void; addTrack: (kind: 'video' | 'audio') => void
   toggleMute: (id: string) => void; toggleLock: (id: string) => void; undo: () => void; redo: () => void
+  runTransaction: <T>(fn: () => T) => T
   loadProject: (project: PersistedProjectState) => void; resetProject: () => void
 }
 export type PersistedProjectState = Pick<EditorState, 'projectName' | 'sequence' | 'tracks' | 'assets' | 'markers' | 'snapToFrames' | 'mutedTracks' | 'lockedTracks'> & { transcript?: TranscriptCue[]; silenceSuggestions?: SilenceSuggestion[] }
@@ -62,6 +63,8 @@ let nextClip = 10
 let nextMarker = 1
 let lastHistoryGroup: string | null = null
 let lastHistoryGroupAt = 0
+let transactionDepth = 0
+let transactionBaseSnapshot: ProjectSnapshot | null = null
 const copyTracks = (tracks: Track[]): Track[] => tracks.map((track) => ({
   ...track,
   clips: track.clips.map((clip) => ({
@@ -95,6 +98,9 @@ const snapshot = (state: EditorState): ProjectSnapshot => ({
 })
 const applySnapshot = (state: ProjectSnapshot): ProjectSnapshot => state
 const commit = (state: EditorState, updates: Partial<EditorState>, groupKey?: string): Partial<EditorState> => {
+  if (transactionDepth > 0) {
+    return { ...updates }
+  }
   const now = Date.now()
   const coalesce = !!groupKey && groupKey === lastHistoryGroup && now - lastHistoryGroupAt < 500
   lastHistoryGroup = groupKey ?? null
@@ -1147,6 +1153,28 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const next = state.future[0]
     return next ? { ...applySnapshot(next), past: [...state.past, snapshot(state)], future: state.future.slice(1) } : state
   }),
+  runTransaction: (fn) => {
+    const isOutermost = transactionDepth === 0
+    if (isOutermost) {
+      transactionBaseSnapshot = snapshot(get())
+    }
+    transactionDepth += 1
+    try {
+      return fn()
+    } finally {
+      transactionDepth -= 1
+      if (isOutermost && transactionBaseSnapshot) {
+        const base = transactionBaseSnapshot
+        transactionBaseSnapshot = null
+        const current = get()
+        const after = snapshot(current)
+        if (!valuesEqual(base, after)) {
+          lastHistoryGroup = null
+          set({ past: [...current.past.slice(-49), base], future: [] })
+        }
+      }
+    }
+  },
   loadProject: (project) => set({
     projectName: project.projectName,
     sequence: { ...project.sequence },

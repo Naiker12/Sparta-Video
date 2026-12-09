@@ -13,6 +13,8 @@ interface UseEditorShortcutsOptions {
   redo: () => void
   moveClip: (clipId: string, start: number, duration?: number) => void
   setPlayhead: (playhead: number) => void
+  setPlaying?: (playing: boolean) => void
+  onOpenCommandPalette?: () => void
   duplicateClip: (clipId: string) => void
   deleteClip: (clipId: string) => void
   splitClip: (clipId: string, at: number) => void
@@ -31,6 +33,8 @@ export function useEditorShortcuts({
   redo,
   moveClip,
   setPlayhead,
+  setPlaying,
+  onOpenCommandPalette,
   duplicateClip,
   deleteClip,
   splitClip,
@@ -129,7 +133,33 @@ export function useEditorShortcuts({
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        document.querySelector<HTMLInputElement>('[aria-label="Buscar medios"]')?.focus()
+        if (onOpenCommandPalette) {
+          onOpenCommandPalette()
+        } else {
+          document.querySelector<HTMLInputElement>('[aria-label="Buscar medios"]')?.focus()
+        }
+        return
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        const lowerKey = event.key.toLowerCase()
+        if (lowerKey === 'j') {
+          event.preventDefault()
+          setPlaying?.(false)
+          setPlayhead(Math.max(0, usePlayheadStore.getState().time - 1))
+          return
+        }
+        if (lowerKey === 'k') {
+          event.preventDefault()
+          setPlaying?.(false)
+          return
+        }
+        if (lowerKey === 'l') {
+          event.preventDefault()
+          if (effectiveDuration > 0) {
+            setPlaying?.(true)
+          }
+          return
+        }
       }
       if (event.altKey && (event.key === 'Delete' || event.key === 'Backspace')) {
         event.preventDefault()
@@ -180,10 +210,12 @@ export function useEditorShortcuts({
     freezeFrame,
     handleClearSubtitles,
     moveClip,
+    onOpenCommandPalette,
     redo,
     renameOpen,
     setActiveTool,
     setPlayhead,
+    setPlaying,
     settingsOpen,
     splitClip,
     toggleSnap,

@@ -467,7 +467,7 @@ function TimelinePanelImpl({ tracks, assets, markers, selected, selectedIds, zoo
               <button
                 type="button"
                 onClick={onClearSelection}
-                className="hover:text-white transition-colors cursor-pointer ml-0.5"
+                className="hover:text-foreground transition-colors cursor-pointer ml-0.5"
                 title={t('Deseleccionar', 'Deselect')}
               >
                 ×

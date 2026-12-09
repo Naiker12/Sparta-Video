@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronRight,
   Clapperboard,
@@ -8,8 +9,10 @@ import {
   Film,
   Flag,
   Maximize2,
+  RotateCcw,
   Scissors,
   SlidersHorizontal,
+  Square,
   Subtitles,
   Type,
   Volume2,
@@ -21,16 +24,10 @@ import { Button } from '../../../shared/ui/button'
 import { Spinner } from '../../../shared/ui/spinner'
 import { toast } from '../../../shared/ui/toast-service'
 import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceDescription,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from '../../../shared/ui/trace'
-import {
+  ChainOfThought,
+  ChainOfThoughtContent,
+  ChainOfThoughtHeader,
+  ChainOfThoughtStep,
   Checkpoint,
   Plan,
   PlanAction,
@@ -43,11 +40,18 @@ import {
   Tool,
 } from '../../../shared/ui/ai-elements'
 import { t } from '../../../shared/i18n/locale'
-import { formatOperationLabel, type AIOperation, type AIProposal, type AIVideoGuide } from '../services/ai-operations'
+import {
+  formatOperationLabel,
+  getDestructiveOperations,
+  type AIOperation,
+  type AIProposal,
+  type AIVideoGuide,
+} from '../services/ai-operations'
 import type { ChatPhase } from '../services/ai-chat'
+import type { ChatUsageMetrics } from '../services/ai-chat-threads'
 import { runGuideProductionPipeline, type SubagentStageState } from '../services/production-pipeline'
 
-const PHASE_ORDER: ChatPhase[] = ['readingContext', 'waitingProvider', 'generating', 'validating']
+const PHASE_ORDER: ChatPhase[] = ['readingContext', 'waitingProvider', 'generating']
 
 function getPhaseLabel(phase: ChatPhase): string {
   switch (phase) {
@@ -90,68 +94,99 @@ export function AssistantThinkingCard({
 
   return (
     <div role="status" aria-live="polite" className="ml-8 py-1.5 flex flex-col gap-1.5">
-      <Trace>
-        <TraceCollapsible open={open} onOpenChange={setOpen}>
-          <TraceCollapsibleTrigger>
-            <TraceLine status="running">
-              <TraceIcon>
-                <Spinner className="size-3.5 text-muted-foreground" />
-              </TraceIcon>
-              <TraceTitle running>
-                {getPhaseLabel(phase)}
-              </TraceTitle>
-              <TraceDescription>
-                {phaseDetail ? `${phaseDetail} · ` : ''}{elapsedSec.toFixed(1)}s
-              </TraceDescription>
-              {onStop && (
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onStop()
-                  }}
-                  className="ml-auto px-2 py-0.5 rounded bg-secondary hover:bg-destructive/20 hover:text-destructive text-[10px] font-medium text-muted-foreground border border-border cursor-pointer transition-colors"
-                >
-                  {t('Detener', 'Stop')}
-                </button>
-              )}
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>
-            <div className="flex flex-col gap-1">
-              {PHASE_ORDER.slice(0, activeIndex + 1).map((stepPhase, idx) => {
-                const isActive = idx === activeIndex
-                return (
-                  <TraceLine key={stepPhase} status={isActive ? 'running' : 'complete'}>
-                    <TraceIcon>
-                      {isActive ? (
-                        <Spinner className="size-3 text-muted-foreground" />
-                      ) : (
-                        <CheckCircle2 size={11} className="text-muted-foreground/75" />
-                      )}
-                    </TraceIcon>
-                    <span className={isActive ? 'shimmer text-[11px] font-medium' : 'text-[11px] text-muted-foreground'}>
-                      {getPhaseLabel(stepPhase)}
-                      {isActive && phaseDetail ? ` (${phaseDetail})` : ''}
-                    </span>
-                  </TraceLine>
-                )
-              })}
-              {reasoning && reasoning.trim().length > 0 && (
-                <div className="mt-1 px-2 py-1.5 rounded bg-muted/40 border border-border/60 text-[11px] text-muted-foreground whitespace-pre-wrap max-h-28 overflow-y-auto">
-                  {reasoning}
-                </div>
-              )}
-            </div>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-      </Trace>
+      <ChainOfThought open={open}>
+        <div className="flex items-center">
+          <ChainOfThoughtHeader
+            isStreaming
+            elapsedSeconds={elapsedSec}
+            open={open}
+            onClick={() => setOpen((prev) => !prev)}
+            className="flex-1"
+          >
+            {getPhaseLabel(phase)}
+          </ChainOfThoughtHeader>
+          {onStop && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onStop()
+              }}
+              className="mr-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary hover:bg-destructive/20 hover:text-destructive text-[10px] font-medium text-muted-foreground border border-border cursor-pointer transition-colors"
+            >
+              <Square size={9} />
+              {t('Detener', 'Stop')}
+            </button>
+          )}
+        </div>
+        {open && (
+          <ChainOfThoughtContent>
+            {PHASE_ORDER.slice(0, activeIndex + 1).map((stepPhase, idx) => {
+              const isActive = idx === activeIndex
+              return (
+                <ChainOfThoughtStep
+                  key={stepPhase}
+                  label={getPhaseLabel(stepPhase)}
+                  description={isActive && phaseDetail ? phaseDetail : undefined}
+                  status={isActive ? 'active' : 'complete'}
+                />
+              )
+            })}
+            {reasoning && reasoning.trim().length > 0 && (
+              <div className="mt-1 px-2 py-1.5 rounded bg-muted/40 border border-border/60 text-[11px] text-muted-foreground whitespace-pre-wrap max-h-32 overflow-y-auto">
+                {reasoning}
+              </div>
+            )}
+          </ChainOfThoughtContent>
+        )}
+      </ChainOfThought>
       {streamingText && streamingText.trim().length > 0 && (
         <div className="px-3 py-2 rounded-lg bg-card border border-border text-xs text-foreground whitespace-pre-wrap leading-relaxed">
           {streamingText}
         </div>
       )}
     </div>
+  )
+}
+
+export function SavedReasoningCard({
+  reasoning,
+  elapsedSeconds,
+  usage,
+}: {
+  reasoning: string
+  elapsedSeconds?: number
+  usage?: ChatUsageMetrics
+}) {
+  const [open, setOpen] = useState(false)
+  if (!reasoning.trim()) return null
+
+  return (
+    <ChainOfThought open={open} className="mb-2 border-border/70 bg-secondary/20">
+      <ChainOfThoughtHeader
+        isStreaming={false}
+        elapsedSeconds={elapsedSeconds}
+        open={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="py-1.5"
+      >
+        {t('Razonamiento del modelo', 'Model reasoning')}
+      </ChainOfThoughtHeader>
+      {open && (
+        <ChainOfThoughtContent className="py-2">
+          <div className="text-[11px] text-muted-foreground whitespace-pre-wrap max-h-44 overflow-y-auto leading-relaxed">
+            {reasoning}
+          </div>
+          {usage && (usage.inputTokens > 0 || usage.outputTokens > 0) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 border-t border-border/50 pt-1.5 font-mono text-[9.5px] text-muted-foreground">
+              <span>in: {usage.inputTokens}</span>
+              <span>out: {usage.outputTokens}</span>
+              {usage.msToFirstToken > 0 && <span>TTFT: {usage.msToFirstToken}ms</span>}
+            </div>
+          )}
+        </ChainOfThoughtContent>
+      )}
+    </ChainOfThought>
   )
 }
 
@@ -165,6 +200,7 @@ export function VideoGuideCard({
   const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({})
   const [pipelineStages, setPipelineStages] = useState<SubagentStageState[] | null>(null)
   const [producing, setProducing] = useState(false)
+  const pipelineAbortRef = useRef<AbortController | null>(null)
 
   const checklist = guide.checklist ?? []
   const scenes = guide.scenes ?? []
@@ -174,26 +210,46 @@ export function VideoGuideCard({
     setCheckedSteps((prev) => ({ ...prev, [idx]: !prev[idx] }))
   }
 
+  const handleCancelProduction = () => {
+    pipelineAbortRef.current?.abort()
+    pipelineAbortRef.current = null
+  }
+
   const handleAutoProduce = async () => {
     if (producing) return
+    const controller = new AbortController()
+    pipelineAbortRef.current = controller
     setProducing(true)
     const toastId = toast.loading(t('Ejecutando subagentes de producción…', 'Running production sub-agents…'))
     try {
-      const result = await runGuideProductionPipeline(guide, (stages) => {
-        setPipelineStages(stages)
-      })
-      toast.success(
-        t('Producción montada en la línea de tiempo', 'Production mounted on the timeline'),
-        {
-          id: toastId,
-          description: `${result.imagesCreated} img · ${result.audioCreated ? 'voz IA' : 'sin voz'} · ${result.clipsMounted} clips`,
+      const result = await runGuideProductionPipeline(
+        guide,
+        (stages) => {
+          setPipelineStages(stages)
         },
+        controller.signal,
       )
+      if (controller.signal.aborted) {
+        toast.info(t('Producción cancelada', 'Production cancelled'), { id: toastId })
+      } else {
+        toast.success(
+          t('Producción montada en la línea de tiempo', 'Production mounted on the timeline'),
+          {
+            id: toastId,
+            description: `${result.imagesCreated} img · ${result.audioCreated ? 'voz IA' : 'sin voz'} · ${result.clipsMounted} clips`,
+          },
+        )
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Error al ejecutar subagentes', 'Sub-agent pipeline error'), {
-        id: toastId,
-      })
+      if (controller.signal.aborted) {
+        toast.info(t('Producción cancelada', 'Production cancelled'), { id: toastId })
+      } else {
+        toast.error(err instanceof Error ? err.message : t('Error al ejecutar subagentes', 'Sub-agent pipeline error'), {
+          id: toastId,
+        })
+      }
     } finally {
+      pipelineAbortRef.current = null
       setProducing(false)
     }
   }
@@ -321,24 +377,38 @@ export function VideoGuideCard({
       </PlanContent>
 
       <PlanFooter className="flex flex-col gap-1.5 px-2.5 pb-2.5 pt-0">
-        <Button
-          type="button"
-          variant="primary"
-          size="xs"
-          disabled={producing}
-          onClick={() => void handleAutoProduce()}
-          className="h-7 w-full justify-between px-2.5 text-[10.5px]"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            {producing ? <Spinner className="size-3 text-primary-foreground" /> : <Cpu size={12} />}
-            <span className={producing ? 'shimmer' : undefined}>
-              {producing
-                ? t('Produciendo escenas y voz…', 'Producing scenes & voice…')
-                : t('Producir con subagentes (Imágenes + Voz + Montaje)', 'Produce with sub-agents (Images + Voice + Edit)')}
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="primary"
+            size="xs"
+            disabled={producing}
+            onClick={() => void handleAutoProduce()}
+            className="h-7 flex-1 justify-between px-2.5 text-[10.5px]"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {producing ? <Spinner className="size-3 text-primary-foreground" /> : <Cpu size={12} />}
+              <span className={producing ? 'shimmer' : undefined}>
+                {producing
+                  ? t('Produciendo escenas y voz…', 'Producing scenes & voice…')
+                  : t('Producir con subagentes (Imágenes + Voz + Montaje)', 'Produce with sub-agents (Images + Voice + Edit)')}
+              </span>
             </span>
-          </span>
-          <ChevronRight size={12} />
-        </Button>
+            <ChevronRight size={12} />
+          </Button>
+          {producing && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleCancelProduction}
+              className="h-7 shrink-0 gap-1 border-destructive/40 px-2 text-[10px] text-destructive hover:bg-destructive/15"
+            >
+              <Square size={10} />
+              {t('Cancelar', 'Cancel')}
+            </Button>
+          )}
+        </div>
 
         {onSendToVideoStudio && (
           <Button
@@ -364,40 +434,60 @@ export function VideoGuideCard({
 function getOperationIcon(op: AIOperation) {
   switch (op.type) {
     case 'generate_subtitles':
-      return <Subtitles size={12} className="shrink-0 text-sky-500" />
+      return <Subtitles size={12} className="shrink-0 text-muted-foreground" />
     case 'add_text_clip':
-      return <Type size={12} className="shrink-0 text-violet-500" />
+      return <Type size={12} className="shrink-0 text-muted-foreground" />
     case 'add_marker':
-      return <Flag size={12} className="shrink-0 text-amber-500" />
+      return <Flag size={12} className="shrink-0 text-muted-foreground" />
     case 'set_clip_volume':
     case 'set_clip_fades':
-      return <Volume2 size={12} className="shrink-0 text-emerald-500" />
+      return <Volume2 size={12} className="shrink-0 text-muted-foreground" />
     case 'split_clip':
     case 'delete_clip':
     case 'pack_clips':
-      return <Scissors size={12} className="shrink-0 text-rose-500" />
+      return <Scissors size={12} className="shrink-0 text-muted-foreground" />
     case 'set_sequence':
     case 'set_clip_transform':
-      return <Maximize2 size={12} className="shrink-0 text-cyan-500" />
+      return <Maximize2 size={12} className="shrink-0 text-muted-foreground" />
     default:
-      return <SlidersHorizontal size={12} className="shrink-0 text-primary" />
+      return <SlidersHorizontal size={12} className="shrink-0 text-muted-foreground" />
   }
 }
 
 export function ProposalActionCard({
   proposal,
   onApply,
+  onUndo,
 }: {
   proposal: AIProposal
   onApply: (proposal: AIProposal) => { applied: number; failed: number }
+  onUndo?: () => void
 }) {
   const [appliedCount, setAppliedCount] = useState<number | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const destructiveOps = getDestructiveOperations(proposal.operations)
 
-  const handleApply = () => {
+  const executeApply = () => {
     const result = onApply(proposal)
+    setConfirming(false)
     if (result.applied > 0) {
       setAppliedCount(result.applied)
     }
+  }
+
+  const handleApply = () => {
+    if (destructiveOps.length > 0 && !confirming) {
+      setConfirming(true)
+      return
+    }
+    executeApply()
+  }
+
+  const handleUndo = () => {
+    if (!onUndo) return
+    onUndo()
+    setAppliedCount(null)
+    toast.info(t('Lote de cambios deshecho', 'Batch of changes undone'))
   }
 
   return (
@@ -421,16 +511,47 @@ export function ProposalActionCard({
         </ul>
       )}
 
+      {confirming && (
+        <div role="alert" className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[10.5px]">
+          <div className="flex items-center gap-1.5 font-semibold text-amber-400">
+            <AlertTriangle size={12} />
+            {t('Confirmar cambios estructurales/destructivos', 'Confirm structural/destructive changes')}
+          </div>
+          <p className="mt-1 mb-2 text-muted-foreground leading-snug">
+            {t(
+              `Esta propuesta incluye ${destructiveOps.length} acción(es) que borran clips, reordenan pistas o cambian la secuencia. Podrás revertir todo el lote con un solo Ctrl+Z.`,
+              `This proposal includes ${destructiveOps.length} action(s) that delete clips, repack tracks, or change sequence settings. You can undo the whole batch with a single Ctrl+Z.`,
+            )}
+          </p>
+          <div className="flex items-center justify-end gap-1.5">
+            <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming(false)}>
+              {t('Cancelar', 'Cancel')}
+            </Button>
+            <Button type="button" variant="primary" size="xs" onClick={executeApply}>
+              {t('Confirmar y aplicar', 'Confirm & apply')}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Checkpoint
         applied={appliedCount !== null}
         label={
           appliedCount !== null
-            ? t(`Aplicado (${appliedCount} cambios) · Ctrl+Z deshace`, `Applied (${appliedCount} changes) · Ctrl+Z to undo`)
+            ? t(`Aplicado (${appliedCount} cambios) · 1 Ctrl+Z deshace todo`, `Applied (${appliedCount} changes) · 1 Ctrl+Z undoes all`)
             : t('Listo para aplicar en la secuencia', 'Ready to apply to sequence')
         }
         actionLabel={appliedCount !== null ? t('Reaplicar', 'Re-apply') : t('Aplicar propuesta', 'Apply proposal')}
         onTrigger={handleApply}
       />
+      {appliedCount !== null && onUndo && (
+        <div className="mt-1.5 flex justify-end">
+          <Button type="button" variant="ghost" size="xs" onClick={handleUndo} className="h-6 gap-1 text-[10px] text-muted-foreground hover:text-foreground">
+            <RotateCcw size={10} />
+            {t('Deshacer lote', 'Undo batch')}
+          </Button>
+        </div>
+      )}
     </Tool>
   )
 }

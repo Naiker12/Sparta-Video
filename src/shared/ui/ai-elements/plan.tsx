@@ -8,7 +8,7 @@ export const Plan = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
     <Card
       ref={ref}
       data-slot="ai-plan"
-      className={cn('mt-2.5 gap-2.5 border-amber-500/30 bg-card shadow-xs', className)}
+      className={cn('mt-2.5 gap-2.5 rounded-2xl border-border/85 bg-card/95 shadow-xs', className)}
       {...props}
     />
   ),
@@ -33,7 +33,7 @@ export function Task({ title, badge, defaultOpen = true, children, className, ..
   return (
     <div
       data-slot="ai-task"
-      className={cn('rounded-lg border border-border/80 bg-secondary/30 overflow-hidden', className)}
+      className={cn('rounded-xl border border-border/75 bg-secondary/30 overflow-hidden', className)}
       {...props}
     >
       <button

@@ -18,7 +18,7 @@ export interface ToggleGroupProps extends React.HTMLAttributes<HTMLDivElement> {
 export function ToggleGroup({ value, onValueChange, size = 'sm', className, children, ...props }: ToggleGroupProps) {
   return (
     <ToggleGroupContext.Provider value={{ value, onValueChange, size }}>
-      <div className={cn('inline-flex items-center gap-1 rounded-md bg-muted p-0.5', className)} {...props}>
+      <div className={cn('inline-flex items-center gap-0.5 rounded-xl border border-border/60 bg-muted/90 p-0.5', className)} {...props}>
         {children}
       </div>
     </ToggleGroupContext.Provider>
@@ -43,11 +43,11 @@ export const ToggleGroupItem = React.forwardRef<HTMLButtonElement, ToggleGroupIt
         disabled={disabled}
         onClick={() => ctx?.onValueChange(value)}
         className={cn(
-          'inline-flex items-center justify-center whitespace-nowrap rounded-[5px] text-xs font-medium transition-colors cursor-pointer select-none disabled:opacity-50 disabled:pointer-events-none',
+          'inline-flex items-center justify-center whitespace-nowrap rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none disabled:opacity-45 disabled:pointer-events-none',
           ctx?.size === 'sm' ? 'h-7 px-3 text-xs' : 'h-8 px-3.5 text-xs',
           isSelected
-            ? 'bg-primary/20 text-foreground font-semibold shadow-xs'
-            : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60',
+            ? 'bg-secondary text-foreground font-semibold shadow-xs border border-border/70'
+            : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50 border border-transparent',
           className
         )}
         {...props}

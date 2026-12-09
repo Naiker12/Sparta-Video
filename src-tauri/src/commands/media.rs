@@ -1,6 +1,9 @@
-use sparta_media::{MediaProbeResult, SilenceRegion};
+use crate::state::AppState;
+use sparta_media::cache::{CacheStats, DEFAULT_MAX_CACHE_BYTES};
+use sparta_media::{MediaProbeResult, SilenceRegion, ThumbResult};
 use std::path::PathBuf;
 use tauri::ipc::Response;
+use tauri::State;
 
 #[tauri::command]
 pub async fn probe_media(path: String) -> Result<MediaProbeResult, String> {
@@ -64,4 +67,60 @@ pub async fn detect_scenes(path: String, threshold: Option<f32>) -> Result<Vec<f
         .await
         .map_err(|_| "Error interno al detectar cambios de escena.".to_string())?
         .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn make_proxy(
+    state: State<'_, AppState>,
+    path: String,
+    max_height: Option<u32>,
+) -> Result<String, String> {
+    let _permit = state
+        .render_jobs
+        .acquire()
+        .await
+        .map_err(|_| "Cola de renderizado/proxy cerrada.".to_string())?;
+    let target = PathBuf::from(path);
+    let max_height = max_height.unwrap_or(540);
+    let proxy_path = tokio::task::spawn_blocking(move || sparta_media::make_proxy(&target, max_height))
+        .await
+        .map_err(|_| "Error interno al generar el proxy de edición.".to_string())?
+        .map_err(String::from)?;
+    Ok(proxy_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn ensure_thumbnail(
+    state: State<'_, AppState>,
+    src_path: String,
+    hash: Option<String>,
+) -> Result<ThumbResult, String> {
+    let target = PathBuf::from(src_path);
+    state
+        .thumbs
+        .ensure(&target, hash.as_deref())
+        .await
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn get_media_cache_stats() -> Result<CacheStats, String> {
+    tokio::task::spawn_blocking(|| sparta_media::cache::cache_stats(DEFAULT_MAX_CACHE_BYTES))
+        .await
+        .map_err(|_| "Error interno al leer el tamaño de la caché.".to_string())
+}
+
+#[tauri::command]
+pub async fn prune_media_cache(max_bytes: Option<u64>) -> Result<CacheStats, String> {
+    let limit = max_bytes.unwrap_or(DEFAULT_MAX_CACHE_BYTES);
+    tokio::task::spawn_blocking(move || sparta_media::cache::prune_cache_lru(limit))
+        .await
+        .map_err(|_| "Error interno al podar la caché LRU.".to_string())
+}
+
+#[tauri::command]
+pub async fn clear_media_cache() -> Result<CacheStats, String> {
+    tokio::task::spawn_blocking(|| sparta_media::cache::clear_cache(DEFAULT_MAX_CACHE_BYTES))
+        .await
+        .map_err(|_| "Error interno al limpiar la caché.".to_string())
 }

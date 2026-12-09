@@ -242,7 +242,7 @@ function MediaLibraryPanelImpl({ assets, selectedMedia, isExtractingSubtitles = 
         <div className="flex items-center gap-1">
           <ActionMenu
             label={t('Filtrar medios', 'Filter media')}
-            triggerClass="panel-icon-btn text-slate-400 hover:text-white p-1"
+            triggerClass="panel-icon-btn text-muted-foreground hover:text-foreground p-1"
             items={[
               { label: t('Todos los medios', 'All media'), checked: kind === 'all', onSelect: () => setKind('all') },
               { label: t('Vídeos', 'Videos'), checked: kind === 'video', onSelect: () => setKind('video') },

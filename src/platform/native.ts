@@ -33,6 +33,8 @@ export interface PlatformNative {
   makeFilmstrip(localPath: string, frames?: number, thumbWidth?: number): Promise<Blob | null>
   /** Detects scene-change timestamps natively on desktop, or returns null on web. */
   detectScenes(localPath: string, threshold?: number): Promise<number[] | null>
+  /** Generates (or returns cached) a lightweight editing proxy path on desktop, or returns null on web. */
+  makeProxy(localPath: string, maxHeight?: number): Promise<string | null>
   /** Stores, checks, or removes provider secrets in OS keyring (desktop) or session memory (web). */
   secrets: {
     isConfigured(profileId: string): Promise<boolean>

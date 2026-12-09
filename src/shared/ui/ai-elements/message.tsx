@@ -28,7 +28,7 @@ export const MessageAvatar = React.forwardRef<HTMLSpanElement, React.HTMLAttribu
       ref={ref}
       data-slot="ai-message-avatar"
       className={cn(
-        'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/12 text-primary',
+        'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/12 text-primary',
         className,
       )}
       {...props}
@@ -47,9 +47,9 @@ export const MessageContent = React.forwardRef<HTMLDivElement, MessageContentPro
       ref={ref}
       data-slot="ai-message-content"
       className={cn(
-        'min-w-0 break-words text-[12px] leading-relaxed text-foreground',
+        'min-w-0 break-words text-[12.5px] leading-relaxed text-foreground',
         from === 'user'
-          ? 'max-w-[86%] rounded-2xl rounded-br-sm border border-primary/20 bg-primary/10 px-3 py-1.5'
+          ? 'max-w-[86%] rounded-2xl rounded-br-md border border-border/70 bg-secondary/80 px-3.5 py-2'
           : 'flex-1 max-w-[calc(100%-32px)] px-0.5 py-0.5',
         className,
       )}
@@ -64,7 +64,7 @@ export const MessageActions = React.forwardRef<HTMLDivElement, React.HTMLAttribu
     <div
       ref={ref}
       data-slot="ai-message-actions"
-      className={cn('mt-1.5 flex items-center gap-1 opacity-75 transition-opacity group-hover:opacity-100', className)}
+      className={cn('mt-1.5 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100', className)}
       {...props}
     />
   ),

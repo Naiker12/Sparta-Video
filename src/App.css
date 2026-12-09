@@ -621,7 +621,7 @@
   justify-content: center;
   gap: 2px;
   padding: 0 10px;
-  background: radial-gradient(ellipse at center, #1b324f 0%, #0d1624 100%);
+  background: radial-gradient(ellipse at center, rgba(138, 180, 248, 0.14) 0%, var(--background) 100%);
   z-index: 1;
 }
 
@@ -629,7 +629,7 @@
   flex: 1;
   max-width: 3px;
   border-radius: 2px;
-  background: #38bdf8;
+  background: var(--primary);
   opacity: 0.85;
 }
 
@@ -639,7 +639,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%);
+  background: linear-gradient(135deg, rgba(38, 39, 43, 0.65) 0%, rgba(14, 14, 16, 0.92) 100%);
   opacity: 0.85;
 }
 
@@ -650,13 +650,13 @@
 .media-thumb.coast:before,
 .inspector-thumb.coast:before,
 .clip-art.coast:before {
-  background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+  background: linear-gradient(145deg, var(--secondary) 0%, var(--background) 100%);
 }
 
 .media-thumb.cliff:before,
 .inspector-thumb.cliff:before,
 .clip-art.cliff:before {
-  background: linear-gradient(145deg, #334155 0%, #1e293b 100%);
+  background: linear-gradient(145deg, var(--input) 0%, var(--card) 100%);
 }
 
 .media-thumb.sea:before,
@@ -977,8 +977,8 @@
 .preview-image {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
-  border-radius: 4px;
+  background: linear-gradient(180deg, var(--card) 0%, var(--background) 100%);
+  border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
 }
 
@@ -986,9 +986,9 @@
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border: 1px dashed rgba(255, 255, 255, 0.14) !important;
-  background: radial-gradient(ellipse at center, rgba(30, 41, 59, 0.35) 0%, #090a0f 80%) !important;
-  border-radius: 8px !important;
+  border: 1px dashed rgba(255, 255, 255, 0.12) !important;
+  background: radial-gradient(ellipse at center, rgba(38, 39, 43, 0.35) 0%, var(--background) 80%) !important;
+  border-radius: 12px !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45) !important;
 }
 .preview-image-loaded { background: #08090b; }
@@ -1682,7 +1682,7 @@
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 15;
-  background: #141923;
+  background: var(--card);
   border: 1.5px solid var(--primary);
   color: var(--primary);
   border-radius: 4px;

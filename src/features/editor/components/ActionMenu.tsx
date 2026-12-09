@@ -2,6 +2,7 @@ import { Menu } from '@base-ui/react/menu'
 import { Check, ChevronDown } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Kbd } from '../../../shared/ui/kbd'
 
 export type MenuEntry = { label: string; icon?: LucideIcon; shortcut?: string; checked?: boolean; disabled?: boolean; destructive?: boolean; onSelect: () => void } | { separator: true } | { heading: string }
 type Props = {
@@ -62,12 +63,12 @@ export function ActionMenu({
                 >
                   {hasAnyIcon &&
                     (Icon ? (
-                      <Icon size={14} className="action-menu-icon shrink-0 text-muted-foreground group-hover:text-white" aria-hidden="true" />
+                      <Icon size={14} className="action-menu-icon shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
                     ) : (
                       <span className="w-3.5 shrink-0" aria-hidden="true" />
                     ))}
                   <span className="action-menu-label text-xs font-medium flex-1 text-left whitespace-nowrap">{item.label}</span>
-                  {item.shortcut && <kbd className="text-[10px] text-muted-foreground font-mono ml-auto">{item.shortcut}</kbd>}
+                  {item.shortcut && <Kbd className="ml-auto h-4 min-w-4 px-1 text-[9.5px]">{item.shortcut}</Kbd>}
                   {item.checked !== undefined && (
                     <Menu.CheckboxItemIndicator className="menu-check-space ml-auto">
                       <Check size={13} strokeWidth={2.4} aria-hidden="true" />
@@ -81,8 +82,8 @@ export function ActionMenu({
                     key={item.label}
                     className={`action-menu-item group flex flex-row items-center w-full px-2.5 py-1.5 rounded-lg text-xs cursor-pointer outline-none transition-colors select-none ${
                       item.destructive
-                        ? 'text-red-400 hover:bg-red-500/15 hover:text-red-300'
-                        : 'text-white/85 hover:bg-white/10 hover:text-white data-[highlighted]:bg-white/10 data-[highlighted]:text-white'
+                        ? 'text-destructive hover:bg-destructive/15'
+                        : 'text-foreground/90 hover:bg-secondary hover:text-foreground data-[highlighted]:bg-secondary data-[highlighted]:text-foreground'
                     } ${item.disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : ''}`}
                     style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%' }}
                     checked={item.checked}
@@ -98,8 +99,8 @@ export function ActionMenu({
                   key={item.label}
                   className={`action-menu-item group flex flex-row items-center w-full px-2.5 py-1.5 rounded-lg text-xs cursor-pointer outline-none transition-colors select-none ${
                     item.destructive
-                      ? 'text-red-400 hover:bg-red-500/15 hover:text-red-300'
-                      : 'text-white/85 hover:bg-white/10 hover:text-white data-[highlighted]:bg-white/10 data-[highlighted]:text-white'
+                      ? 'text-destructive hover:bg-destructive/15'
+                      : 'text-foreground/90 hover:bg-secondary hover:text-foreground data-[highlighted]:bg-secondary data-[highlighted]:text-foreground'
                   } ${item.disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : ''}`}
                   style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%' }}
                   disabled={item.disabled}

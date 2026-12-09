@@ -1,6 +1,25 @@
 import type { ChatMessage } from './ai-chat'
+import type { MessagePart } from '../../ai-chat/types'
 
-export type ChatEntry = ChatMessage & { id: string }
+export interface ChatUsageMetrics {
+  inputTokens: number
+  outputTokens: number
+  msToFirstToken: number
+}
+
+export interface ChatToolCallRecord {
+  name: string
+  arguments: unknown
+}
+
+export type ChatEntry = ChatMessage & {
+  id: string
+  parts?: MessagePart[]
+  reasoning?: string
+  usage?: ChatUsageMetrics
+  elapsedSeconds?: number
+  toolCalls?: ChatToolCallRecord[]
+}
 
 export interface ChatThread {
   id: string

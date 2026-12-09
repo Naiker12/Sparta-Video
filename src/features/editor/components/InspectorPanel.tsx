@@ -220,7 +220,7 @@ function InspectorPanelImpl({ clip, selectedMedia, assets, playhead: playheadPro
                 'py-1 px-1 rounded-md text-[11px] font-medium transition-all text-center cursor-pointer select-none truncate',
                 isActive
                   ? 'bg-secondary text-foreground font-semibold shadow-xs border border-white/10'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
               )}
               onClick={() => setTab(name)}
             >
@@ -568,7 +568,7 @@ function InspectorPanelImpl({ clip, selectedMedia, assets, playhead: playheadPro
           </AccordionSection>
 
           <AccordionSection title={t('Encuadre', 'Framing')} defaultOpen={openFit}>
-            <div className="flex items-center w-full bg-[#0d121c] p-0.5 rounded-[6px] border border-border/70">
+            <div className="flex items-center w-full bg-secondary/80 p-0.5 rounded-lg border border-border/80">
               {(['fit', 'fill', 'stretch'] as const).map((m) => {
                 const isSelected = (clip.fit ?? 'fit') === m
                 return (
@@ -578,10 +578,10 @@ function InspectorPanelImpl({ clip, selectedMedia, assets, playhead: playheadPro
                     disabled={readOnly}
                     onClick={() => onUpdateClip(clip.id, { fit: m })}
                     className={cn(
-                      'flex-1 h-[26px] rounded-[4px] text-xs transition-all text-center cursor-pointer select-none',
+                      'flex-1 h-[26px] rounded-md text-xs transition-all text-center cursor-pointer select-none',
                       isSelected
                         ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground font-medium'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary font-medium'
                     )}
                   >
                     {m === 'fit' ? t('Ajustar', 'Fit') : m === 'fill' ? t('Rellenar', 'Fill') : t('Estirar', 'Stretch')}
@@ -1519,7 +1519,7 @@ function InspectorPanelImpl({ clip, selectedMedia, assets, playhead: playheadPro
             </AccordionSection>
 
             <AccordionSection title={t('Encuadre', 'Framing')} defaultOpen={openFit}>
-              <div className="flex items-center w-full bg-[#0d121c] p-0.5 rounded-[6px] border border-border/70">
+              <div className="flex items-center w-full bg-secondary/80 p-0.5 rounded-lg border border-border/80">
                 {(['fit', 'fill', 'stretch'] as const).map((m) => {
                   const isSelected = (clip.fit ?? 'fit') === m
                   return (
@@ -1529,10 +1529,10 @@ function InspectorPanelImpl({ clip, selectedMedia, assets, playhead: playheadPro
                       disabled={readOnly}
                       onClick={() => onUpdateClip(clip.id, { fit: m })}
                       className={cn(
-                        'flex-1 h-[26px] rounded-[4px] text-xs transition-all text-center cursor-pointer select-none',
+                        'flex-1 h-[26px] rounded-md text-xs transition-all text-center cursor-pointer select-none',
                         isSelected
                           ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground font-medium'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-secondary font-medium'
                       )}
                     >
                       {m === 'fit' ? t('Ajustar', 'Fit') : m === 'fill' ? t('Rellenar', 'Fill') : t('Estirar', 'Stretch')}

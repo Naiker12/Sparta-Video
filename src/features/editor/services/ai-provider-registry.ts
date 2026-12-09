@@ -71,14 +71,13 @@ export const PROVIDER_ALLOWED_CAPABILITIES: Record<ProviderKind, ModelCapability
   deepseek: ['text'],
   openrouter: ['text', 'image', 'video', 'voice', 'audio'],
   compatible: ['text', 'image', 'video', 'voice', 'audio', 'transcription'],
-  local: ['text', 'image', 'video', 'voice', 'audio', 'transcription'],
 }
 
 export function supportsTextChatKind(kind: ProviderKind): boolean {
   return PROVIDER_ALLOWED_CAPABILITIES[kind]?.includes('text') ?? false
 }
 
-function scoreModelForTask(task: ModelCapability, profile: AIProviderProfile, model: AIModel): number {
+function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, model: AIModel): number {
   const id = `${profile.kind}:${model.id}:${model.name}`.toLowerCase()
   let score = 10
   if (task === 'text') {
@@ -125,7 +124,7 @@ function mergeCuratedGeminiModels(models: AIModel[]): AIModel[] {
 }
 
 export function sanitizeAndAutoAssignRegistry(registry: ProviderRegistry): ProviderRegistry {
-  const profiles: AIProviderProfile[] = registry.profiles.map((profile) => {
+  const profiles: ProviderProfile[] = registry.profiles.map((profile) => {
     const allowed = PROVIDER_ALLOWED_CAPABILITIES[profile.kind] ?? supportedCapabilities
     const baseModels = profile.kind === 'gemini' ? mergeCuratedGeminiModels(profile.models) : profile.models
     const models = baseModels.map((model) => {

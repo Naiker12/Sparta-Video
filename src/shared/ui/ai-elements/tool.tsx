@@ -31,7 +31,7 @@ export function Tool({
       data-slot="ai-tool"
       data-state={state}
       className={cn(
-        'mt-2.5 overflow-hidden rounded-xl border border-primary/30 bg-card shadow-xs',
+        'mt-2.5 overflow-hidden rounded-2xl border border-border/85 bg-card/95 shadow-xs',
         className,
       )}
       {...props}
@@ -39,10 +39,10 @@ export function Tool({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 bg-primary/[0.06] px-2.5 py-2 text-left transition-colors hover:bg-primary/[0.1] cursor-pointer"
+        className="flex w-full items-center justify-between gap-2 bg-secondary/35 px-3 py-2 text-left transition-colors hover:bg-secondary/60 cursor-pointer"
       >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-primary/15 text-primary">
+          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/12 text-primary">
             {state === 'running' ? (
               <Spinner className="size-3" />
             ) : state === 'completed' ? (
@@ -82,7 +82,7 @@ export function Checkpoint({ label, actionLabel, applied = false, onTrigger, cla
     <div
       data-slot="ai-checkpoint"
       className={cn(
-        'mt-2 flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-secondary/40 px-2 py-1.5',
+        'mt-2 flex items-center justify-between gap-2 rounded-xl border border-border/75 bg-secondary/45 px-2.5 py-1.5',
         className,
       )}
       {...props}

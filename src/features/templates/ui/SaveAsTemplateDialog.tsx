@@ -189,15 +189,15 @@ export function SaveAsTemplateDialog({
                   return (
                     <label
                       key={clip.id}
-                      className="flex items-center gap-2 p-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] text-xs cursor-pointer select-none"
+                      className="flex items-center gap-2 p-1.5 rounded-lg bg-secondary/40 hover:bg-secondary/75 text-xs cursor-pointer select-none"
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleSlotClip(clip.id)}
-                        className="rounded border-white/20 accent-primary size-3.5"
+                        className="rounded border-border accent-primary size-3.5"
                       />
-                      <span className="truncate text-white/90">
+                      <span className="truncate text-foreground">
                         {clip.title || clip.text?.slice(0, 30)}
                       </span>
                     </label>
@@ -208,11 +208,11 @@ export function SaveAsTemplateDialog({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/5">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="px-3.5 py-1.5 rounded-xl border border-white/10 text-xs font-medium text-white/70 hover:bg-white/5 transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
           >
             {t('Cancelar', 'Cancel')}
           </button>
@@ -220,7 +220,7 @@ export function SaveAsTemplateDialog({
             type="button"
             disabled={saving || !name.trim()}
             onClick={() => void handleSave()}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary text-black text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer shadow-md shadow-primary/20 disabled:opacity-50"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer shadow-md shadow-primary/20 disabled:opacity-50"
           >
             <LayoutTemplate size={13} />
             <span>{saving ? t('Guardando…', 'Saving…') : t('Guardar plantilla', 'Save Template')}</span>

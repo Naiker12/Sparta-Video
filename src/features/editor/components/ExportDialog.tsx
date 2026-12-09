@@ -31,6 +31,7 @@ import { t, useLanguage } from '../../../shared/i18n/locale'
 import { formatTimecode } from '../timecode'
 import { defaultProjectService } from '../../projects/application/project-service'
 import { useAppShellStore } from '../../../app/app-shell-store'
+import { useAIChatStore } from '../../ai-chat/store/chat.store'
 
 type Props = {
   open: boolean
@@ -184,8 +185,13 @@ export function ExportDialog({
     if (isExporting) return
 
     const controller = new AbortController()
+    const exportJobId = `export-${crypto.randomUUID()}`
     abortControllerRef.current = controller
     setIsExporting(true)
+    useAIChatStore.getState().setExportProgress(
+      { id: `part:${exportJobId}`, type: 'export', jobId: exportJobId, status: 'running', pct: 0 },
+      () => controller.abort(),
+    )
 
     try {
       const { renderSequence, downloadRenderResult } = await import('../services/export-engine')
@@ -199,11 +205,30 @@ export function ExportDialog({
         signal: controller.signal,
         onProgress: (prog) => {
           setProgress(prog)
+          useAIChatStore.getState().setExportProgress({
+            id: `part:${exportJobId}`,
+            type: 'export',
+            jobId: exportJobId,
+            status: 'running',
+            pct: Math.round(prog.percent),
+          })
         },
       })
 
       // Download file to disk
       downloadRenderResult(result)
+
+      useAIChatStore.getState().setExportProgress(
+        {
+          id: `part:${exportJobId}`,
+          type: 'export',
+          jobId: exportJobId,
+          status: 'completed',
+          pct: 100,
+          outputPath: result.fileName,
+        },
+        null,
+      )
 
       // Automatic snapshot on export
       try {
@@ -226,6 +251,16 @@ export function ExportDialog({
       onOpenChange(false)
     } catch (error) {
       const isAbort = error instanceof Error && /cancelada/i.test(error.message)
+      useAIChatStore.getState().setExportProgress(
+        {
+          id: `part:${exportJobId}`,
+          type: 'export',
+          jobId: exportJobId,
+          status: isAbort ? 'cancelled' : 'error',
+          pct: 0,
+        },
+        null,
+      )
       if (isAbort) {
         toast.info(t('Exportación cancelada', 'Export cancelled'))
       } else {

@@ -12,23 +12,23 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center whitespace-nowrap rounded-[6px] text-xs font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer',
+          'inline-flex items-center justify-center whitespace-nowrap rounded-lg text-xs font-medium ring-offset-background transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-45 select-none cursor-pointer',
           {
-            'bg-secondary text-foreground hover:bg-input': variant === 'default' || variant === 'secondary',
-            'bg-primary text-primary-foreground font-semibold hover:brightness-110 shadow-xs': variant === 'primary',
-            'bg-destructive text-white hover:brightness-110': variant === 'destructive',
-            'border border-border bg-transparent hover:bg-secondary text-foreground': variant === 'outline',
-            'hover:bg-secondary/60 text-muted-foreground hover:text-foreground': variant === 'ghost',
+            'bg-secondary text-foreground hover:bg-input border border-border/50': variant === 'default' || variant === 'secondary',
+            'bg-primary text-primary-foreground font-semibold hover:bg-primary-hover shadow-xs': variant === 'primary',
+            'bg-destructive text-white hover:brightness-110 shadow-xs': variant === 'destructive',
+            'border border-border/90 bg-transparent hover:bg-secondary/70 text-foreground': variant === 'outline',
+            'hover:bg-secondary/70 text-muted-foreground hover:text-foreground': variant === 'ghost',
             'text-primary underline-offset-4 hover:underline': variant === 'link',
-            'rounded-full px-3 py-1 font-semibold': variant === 'pill',
+            'rounded-full px-3.5 py-1 font-semibold': variant === 'pill',
           },
           {
-            'h-8 px-3 text-xs': size === 'default',
-            'h-6 px-2 text-[11px]': size === 'xs',
-            'h-7 rounded-[6px] px-2.5 text-xs': size === 'sm',
-            'h-9 rounded-[6px] px-4 text-xs font-medium': size === 'lg',
+            'h-8 px-3.5 text-xs': size === 'default',
+            'h-6 px-2 text-[11px] rounded-md': size === 'xs',
+            'h-7 rounded-lg px-2.5 text-xs': size === 'sm',
+            'h-9 rounded-xl px-4 text-xs font-medium': size === 'lg',
             'h-7 w-7 p-0': size === 'icon',
-            'h-6 w-6 p-0': size === 'icon-sm',
+            'h-6 w-6 p-0 rounded-md': size === 'icon-sm',
             'h-10 w-10 p-0 rounded-full': size === 'icon-lg',
           },
           className

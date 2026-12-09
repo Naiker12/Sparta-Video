@@ -74,7 +74,7 @@ function ToastCard({ item }: { item: ToastItem }) {
 
   return (
     <li
-      className={`toast toast-${item.variant} toast-enter pointer-events-auto relative flex w-[min(368px,calc(100vw-28px))] items-start gap-2.5 overflow-hidden rounded-xl border bg-popover/96 p-3 text-popover-foreground shadow-[0_10px_30px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] backdrop-blur-xl transition-all duration-200 select-none ${conf.borderAccent} ${
+      className={`toast toast-${item.variant} toast-enter pointer-events-auto relative flex w-[min(368px,calc(100vw-28px))] items-start gap-2.5 overflow-hidden rounded-2xl border bg-popover/96 p-3 text-popover-foreground shadow-[0_12px_36px_rgba(0,0,0,0.42),0_2px_8px_rgba(0,0,0,0.2)] backdrop-blur-xl transition-all duration-200 select-none ${conf.borderAccent} ${
         leaving ? 'opacity-0 translate-y-2 scale-[0.97]' : 'opacity-100 translate-y-0 scale-100'
       }`}
       role={assertive ? 'alert' : 'status'}
@@ -85,7 +85,7 @@ function ToastCard({ item }: { item: ToastItem }) {
       onBlur={() => setPaused(false)}
     >
       <div
-        className={`toast-icon mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border ${conf.iconBoxClass}`}
+        className={`toast-icon mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border ${conf.iconBoxClass}`}
         aria-hidden="true"
       >
         {conf.icon === 'spinner' ? (

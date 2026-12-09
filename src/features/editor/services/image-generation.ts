@@ -132,7 +132,7 @@ export async function generateAIImage(input: {
   }
 
   // 2. OpenAI / OpenAI-compatible Images API
-  if (profile.kind === 'openai' || profile.kind === 'compatible' || profile.kind === 'local') {
+  if (profile.kind === 'openai' || profile.kind === 'compatible') {
     const size = aspectRatio === '9:16' ? '1024x1792' : aspectRatio === '16:9' ? '1792x1024' : '1024x1024'
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`

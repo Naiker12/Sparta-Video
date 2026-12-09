@@ -1,0 +1,151 @@
+import { useRef } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { ScriptCard } from './parts/ScriptCard'
+import { ImageGrid } from './parts/ImageGrid'
+import { VirtualizedMessageList } from './MessageList'
+import type { ImageBatchPartData, ScriptPartData } from '../types'
+
+describe('ScriptCard', () => {
+  it('renders scene stats, supports inline editing, regeneration, and approval', () => {
+    const onApproveScript = vi.fn()
+    const onRegenerateScene = vi.fn()
+    const part: ScriptPartData = {
+      id: 'script-part-1',
+      type: 'script',
+      scriptId: 'sc-1',
+      scenes: [
+        {
+          scene_id: 's1',
+          index: 0,
+          title: 'Gancho inicial',
+          duration_ms: 3500,
+          visual_prompt: 'Plano cerrado de ciudad nocturna',
+          narration: 'Esto cambia tu forma de editar.',
+        },
+        {
+          scene_id: 's2',
+          index: 1,
+          title: 'Desarrollo',
+          duration_ms: 4500,
+          visual_prompt: 'Timeline animado en pantalla',
+          narration: 'En tres pasos simples.',
+        },
+      ],
+    }
+
+    render(
+      <ScriptCard
+        part={part}
+        onApproveScript={onApproveScript}
+        onRegenerateScene={onRegenerateScene}
+      />,
+    )
+
+    expect(screen.getByText('8.0s')).toBeInTheDocument()
+    expect(screen.getByText(/10 (pal\.|words)/)).toBeInTheDocument()
+
+    // Edit scene 1 narration inline
+    fireEvent.click(screen.getByRole('button', { name: /Editar|Edit/i }))
+    const titleInput = screen.getByLabelText(/Título de la escena|Scene title/i)
+    fireEvent.change(titleInput, { target: { value: 'Gancho viral' } })
+    fireEvent.click(screen.getByRole('button', { name: /Listo|Done/i }))
+    expect(screen.getByText('Gancho viral')).toBeInTheDocument()
+
+    // Regenerate scene 1
+    fireEvent.click(screen.getByRole('button', { name: /Regenerar|Regenerate/i }))
+    expect(onRegenerateScene).toHaveBeenCalledWith('sc-1', 's1')
+
+    // Approve script
+    fireEvent.click(screen.getByRole('button', { name: /Aprobar guion|Approve script/i }))
+    expect(onApproveScript).toHaveBeenCalledTimes(1)
+    expect(onApproveScript.mock.calls[0][1][0].title).toBe('Gancho viral')
+  })
+})
+
+describe('ImageGrid', () => {
+  it('renders skeletons for pending scenes, thumbnails for ready scenes, and on-demand full Dialog', () => {
+    const onRegenerateScene = vi.fn()
+    const part: ImageBatchPartData = {
+      id: 'img-batch-1',
+      type: 'image_batch',
+      items: [
+        {
+          sceneId: 's1',
+          label: 'Escena 1',
+          status: 'ready',
+          assetId: 'a1',
+          thumbPath: 'https://example.com/thumb1.jpg',
+          fullPath: 'https://example.com/full1.jpg',
+          w: 1080,
+          h: 1920,
+        },
+        {
+          sceneId: 's2',
+          label: 'Escena 2',
+          status: 'pending',
+        },
+      ],
+    }
+
+    render(<ImageGrid part={part} onRegenerateScene={onRegenerateScene} />)
+
+    expect(screen.getByText('1/2')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: /Escena 2/i })).toBeInTheDocument()
+
+    // Thumbnail is lazy + async decoded, full image is not mounted yet
+    const thumbImg = screen.getByAltText('Escena 1') as HTMLImageElement
+    expect(thumbImg.getAttribute('loading')).toBe('lazy')
+    expect(thumbImg.getAttribute('decoding')).toBe('async')
+    expect(screen.queryByText('1080×1920')).not.toBeInTheDocument()
+
+    // Click thumbnail opens Dialog and mounts full-res image on demand
+    fireEvent.click(screen.getByRole('button', { name: /Ver imagen Escena 1|View image Escena 1/i }))
+    expect(screen.getByText('1080×1920')).toBeInTheDocument()
+
+    // Regenerate from dialog
+    fireEvent.click(screen.getByRole('button', { name: /Regenerar esta escena|Regenerate this scene/i }))
+    expect(onRegenerateScene).toHaveBeenCalledWith('s1')
+  })
+})
+
+describe('VirtualizedMessageList', () => {
+  function Harness({ count }: { count: number }) {
+    const scrollRef = useRef<HTMLDivElement>(null)
+    const items = Array.from({ length: count }, (_, i) => ({
+      id: `msg-${i}`,
+      text: `Mensaje ${i}`,
+    }))
+    return (
+      <div ref={scrollRef} style={{ height: 640, overflow: 'auto' }}>
+        <VirtualizedMessageList
+          items={items}
+          scrollElementRef={scrollRef}
+          renderItem={(item) => <div data-testid="virtual-msg">{item.text}</div>}
+        />
+      </div>
+    )
+  }
+
+  it('mounts only a small bounded window of DOM nodes for 500 messages', () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 380,
+      height: 640,
+      top: 0,
+      left: 0,
+      bottom: 640,
+      right: 380,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+    try {
+      render(<Harness count={500} />)
+      const mounted = screen.getAllByTestId('virtual-msg')
+      expect(mounted.length).toBeGreaterThan(0)
+      expect(mounted.length).toBeLessThanOrEqual(20)
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+})

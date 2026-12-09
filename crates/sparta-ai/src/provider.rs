@@ -1,6 +1,7 @@
 use crate::prompts::build_system_prompt;
 use crate::sse::{
     parse_anthropic_sse_data, parse_gemini_sse_data, parse_openai_sse_data, ParsedDelta, SseParser,
+    ToolCallDelta,
 };
 use futures_util::StreamExt;
 use reqwest::{Client, RequestBuilder, Response};
@@ -9,6 +10,7 @@ use sparta_core::{
     checked_url, provider_error, AppError, ChatEvent, ChatPhase, ChatRequest, ProviderModel,
     ProviderRequest,
 };
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
@@ -148,6 +150,63 @@ pub fn validate_chat_request(request: &ChatRequest) -> Result<ProviderFamily, Ap
     Ok(family)
 }
 
+fn timeline_edit_tool_parameters() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "title": { "type": "string", "description": "Título corto de la propuesta de edición" },
+            "summary": { "type": "string", "description": "Resumen breve de los cambios" },
+            "operations": {
+                "type": "array",
+                "description": "Lista ordenada de operaciones reales sobre la línea de tiempo de Sparta Video",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "enum": [
+                                "add_marker",
+                                "split_clip",
+                                "delete_clip",
+                                "move_clip",
+                                "set_clip_volume",
+                                "set_clip_opacity",
+                                "add_track",
+                                "set_clip_fades",
+                                "set_clip_transform",
+                                "set_clip_blend",
+                                "duplicate_clip",
+                                "pack_clips",
+                                "set_sequence",
+                                "add_text_clip",
+                                "generate_subtitles"
+                            ]
+                        },
+                        "clipId": { "type": "string" },
+                        "trackId": { "type": "string" },
+                        "time": { "type": "number" },
+                        "start": { "type": "number" },
+                        "duration": { "type": "number" },
+                        "label": { "type": "string" },
+                        "text": { "type": "string" },
+                        "presetId": { "type": "string" },
+                        "volume": { "type": "number" },
+                        "opacity": { "type": "number" },
+                        "fadeIn": { "type": "number" },
+                        "fadeOut": { "type": "number" },
+                        "width": { "type": "integer" },
+                        "height": { "type": "integer" },
+                        "frameRate": { "type": "integer" },
+                        "kind": { "type": "string", "enum": ["video", "audio"] }
+                    },
+                    "required": ["type"]
+                }
+            }
+        },
+        "required": ["title", "summary", "operations"]
+    })
+}
+
 fn build_chat_http_request(
     client: &Client,
     family: ProviderFamily,
@@ -162,6 +221,7 @@ fn build_chat_http_request(
         .iter()
         .map(|message| json!({"role": message.role, "content": message.content}))
         .collect();
+    let enable_edit_tool = stream && request.mode == "edit";
 
     let (url, body) = match family {
         ProviderFamily::Anthropic => {
@@ -173,6 +233,13 @@ fn build_chat_http_request(
             });
             if stream {
                 body["stream"] = json!(true);
+            }
+            if enable_edit_tool {
+                body["tools"] = json!([{
+                    "name": "propose_timeline_edits",
+                    "description": "Propone ediciones concretas y aplicables sobre la línea de tiempo del proyecto actual usando IDs reales de clips.",
+                    "input_schema": timeline_edit_tool_parameters()
+                }]);
             }
             (format!("{base}/messages"), body)
         }
@@ -202,14 +269,21 @@ fn build_chat_http_request(
                     })
                 })
                 .collect();
-            (
-                url.to_string(),
-                json!({
-                    "systemInstruction": {"parts": [{"text": system}]},
-                    "contents": contents,
-                    "generationConfig": {"maxOutputTokens": 2048}
-                }),
-            )
+            let mut body = json!({
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": contents,
+                "generationConfig": {"maxOutputTokens": 2048}
+            });
+            if enable_edit_tool {
+                body["tools"] = json!([{
+                    "functionDeclarations": [{
+                        "name": "propose_timeline_edits",
+                        "description": "Propone ediciones concretas y aplicables sobre la línea de tiempo del proyecto actual usando IDs reales de clips.",
+                        "parameters": timeline_edit_tool_parameters()
+                    }]
+                }]);
+            }
+            (url.to_string(), body)
         }
         ProviderFamily::OpenAiCompat => {
             let url = reqwest::Url::parse(&format!("{base}/chat/completions"))
@@ -249,6 +323,15 @@ fn build_chat_http_request(
                 });
             if is_lm_studio_local {
                 body["reasoning_effort"] = json!("none");
+            } else if enable_edit_tool && request.kind != "compatible" {
+                body["tools"] = json!([{
+                    "type": "function",
+                    "function": {
+                        "name": "propose_timeline_edits",
+                        "description": "Propone ediciones concretas y aplicables sobre la línea de tiempo del proyecto actual usando IDs reales de clips.",
+                        "parameters": timeline_edit_tool_parameters()
+                    }
+                }]);
             }
             (url.to_string(), body)
         }
@@ -323,10 +406,38 @@ pub async fn stream_chat(
     let mut parser = SseParser::default();
     let mut byte_stream = response.bytes_stream();
     let mut full_text = String::new();
+    let mut pending_tools: BTreeMap<usize, (String, String, Option<Value>, bool)> = BTreeMap::new();
     let mut first_token_ms: Option<u64> = None;
     let mut finish_reason = String::from("stop");
     let mut input_tokens: u32 = 0;
     let mut output_tokens: u32 = 0;
+
+    let accumulate_tools = |tools: Vec<ToolCallDelta>,
+                            map: &mut BTreeMap<usize, (String, String, Option<Value>, bool)>,
+                            sink: &dyn EventSink,
+                            req_id: &str| {
+        for tc in tools {
+            let entry = map
+                .entry(tc.index)
+                .or_insert_with(|| (String::new(), String::new(), None, false));
+            if let Some(name) = tc.name {
+                entry.0 = name;
+            }
+            if !entry.3 && !entry.0.is_empty() {
+                entry.3 = true;
+                sink.emit(ChatEvent::ToolStarted {
+                    call_id: format!("{req_id}-tool-{}", tc.index),
+                    name: entry.0.clone(),
+                });
+            }
+            if let Some(chunk) = tc.arguments_chunk {
+                entry.1.push_str(&chunk);
+            }
+            if let Some(complete) = tc.complete_arguments {
+                entry.2 = Some(complete);
+            }
+        }
+    };
 
     let parse_fn: fn(&str) -> Option<ParsedDelta> = match family {
         ProviderFamily::OpenAiCompat => parse_openai_sse_data,
@@ -368,6 +479,16 @@ pub async fn stream_chat(
                     full_text.push_str(&text);
                     sink.emit(ChatEvent::Text { delta: text });
                 }
+                if !delta.tool_calls.is_empty() {
+                    if first_token_ms.is_none() {
+                        first_token_ms = Some(started_at.elapsed().as_millis() as u64);
+                        sink.emit(ChatEvent::Phase {
+                            phase: ChatPhase::Generating,
+                            detail: None,
+                        });
+                    }
+                    accumulate_tools(delta.tool_calls, &mut pending_tools, sink, &request_id);
+                }
                 if let Some(reason) = delta.finish_reason {
                     finish_reason = reason;
                 }
@@ -390,17 +511,47 @@ pub async fn stream_chat(
                 full_text.push_str(&text);
                 sink.emit(ChatEvent::Text { delta: text });
             }
+            if !delta.tool_calls.is_empty() {
+                accumulate_tools(delta.tool_calls, &mut pending_tools, sink, &request_id);
+            }
             if let Some(reason) = delta.finish_reason {
                 finish_reason = reason;
             }
         }
     }
 
+    let mut emitted_tool_summary: Option<String> = None;
+    for (_idx, (name, raw_args, complete_args, _announced)) in pending_tools {
+        if name.is_empty() {
+            continue;
+        }
+        let args = complete_args.unwrap_or_else(|| {
+            serde_json::from_str::<Value>(&raw_args).unwrap_or_else(|_| json!({ "raw": raw_args }))
+        });
+        if emitted_tool_summary.is_none() {
+            let title = args.get("title").and_then(Value::as_str).unwrap_or(&name);
+            let summary = args.get("summary").and_then(Value::as_str).unwrap_or("");
+            emitted_tool_summary = Some(if summary.is_empty() {
+                title.to_string()
+            } else {
+                format!("{title}\n\n{summary}")
+            });
+        }
+        sink.emit(ChatEvent::ToolCall {
+            name,
+            arguments: args,
+        });
+    }
+
     if full_text.trim().is_empty() {
-        return Err(AppError::Provider(
-            "El proveedor no devolvió texto. Revisa el modelo y los permisos de la cuenta."
-                .to_string(),
-        ));
+        if let Some(summary_text) = emitted_tool_summary {
+            full_text = summary_text;
+        } else {
+            return Err(AppError::Provider(
+                "El proveedor no devolvió texto. Revisa el modelo y los permisos de la cuenta."
+                    .to_string(),
+            ));
+        }
     }
 
     sink.emit(ChatEvent::Usage {

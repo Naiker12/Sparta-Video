@@ -42,6 +42,9 @@ export function createTauriNative(): PlatformNative {
     async detectScenes(localPath: string, threshold = 0.35): Promise<number[] | null> {
       return invoke<number[]>('detect_scenes', { path: localPath, threshold })
     },
+    async makeProxy(localPath: string, maxHeight = 540): Promise<string | null> {
+      return invoke<string>('make_proxy', { path: localPath, maxHeight })
+    },
     secrets: {
       async isConfigured(profileId: string): Promise<boolean> {
         return invoke<boolean>('provider_api_key_configured', { profileId })

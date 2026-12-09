@@ -22,6 +22,11 @@ export default defineConfig(async ({ mode }) => {
   return {
     plugins,
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+    server: {
+      watch: {
+        ignored: ['**/target/**', '**/src-tauri/**'],
+      },
+    },
     build: {
       chunkSizeWarningLimit: 800,
       rollupOptions: {

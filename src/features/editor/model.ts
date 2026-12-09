@@ -166,6 +166,7 @@ export type MediaItem = {
   type: 'video' | 'audio' | 'image'
   durationSeconds?: number
   sourcePath?: string
+  proxyPath?: string
   status?: 'catalog-only' | 'ready' | 'missing' | 'processing' | 'error'
   width?: number
   height?: number

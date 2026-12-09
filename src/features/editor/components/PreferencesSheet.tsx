@@ -42,6 +42,13 @@ import {
 } from '../services/appearance-preferences'
 import { setLanguage, t, useLanguage } from '../../../shared/i18n/locale'
 import { useAppShellStore } from '../../../app/app-shell-store'
+import {
+  clearMediaCache,
+  formatCacheBytes,
+  getMediaCacheStats,
+  pruneMediaCache,
+  type MediaCacheStats,
+} from '../../ai-chat/services/media-cache'
 
 type Props = {
   open: boolean
@@ -107,9 +114,11 @@ export function PreferencesSheet({
   const openBehavior = useAppShellStore((state) => state.openBehavior)
   const setOpenBehavior = useAppShellStore((state) => state.setOpenBehavior)
 
-  // Storage quota estimation & optimization
+  // Storage quota estimation & disk media cache (thumbnails, waveforms, proxies)
   const [storageInfo, setStorageInfo] = useState<{ usage: number; quota: number; persisted: boolean } | null>(null)
+  const [mediaCache, setMediaCache] = useState<MediaCacheStats | null>(null)
   const [optimizingStorage, setOptimizingStorage] = useState(false)
+  const [clearingCache, setClearingCache] = useState(false)
   const [defaultResolution, setDefaultResolution] = useState(() => {
     try { return window.localStorage.getItem('sparta-default-resolution') || '1080p' } catch { return '1080p' }
   })
@@ -133,12 +142,16 @@ export function PreferencesSheet({
       try {
         const estimate = await navigator.storage?.estimate?.()
         const persisted = await navigator.storage?.persisted?.() ?? false
+        const diskStats = await getMediaCacheStats().catch(() => null)
         if (!cancelled && estimate) {
           setStorageInfo({
             usage: estimate.usage ?? 0,
             quota: estimate.quota ?? 0,
             persisted,
           })
+        }
+        if (!cancelled && diskStats) {
+          setMediaCache(diskStats)
         }
       } catch {
         /* storage estimation not available in some environments */
@@ -151,7 +164,8 @@ export function PreferencesSheet({
   const handleOptimizeStorage = async () => {
     setOptimizingStorage(true)
     try {
-      await new Promise((r) => setTimeout(r, 400))
+      const pruned = await pruneMediaCache().catch(() => null)
+      if (pruned) setMediaCache(pruned)
       const estimate = await navigator.storage?.estimate?.()
       const persisted = await navigator.storage?.persisted?.() ?? false
       if (estimate) {
@@ -161,11 +175,24 @@ export function PreferencesSheet({
           persisted,
         })
       }
-      toast.success(t('Caché y recursos locales optimizados correctamente.', 'Cache and local assets optimized successfully.'))
+      toast.success(t('Caché LRU optimizada correctamente.', 'LRU cache optimized successfully.'))
     } catch {
       toast.info(t('Optimización completada.', 'Optimization completed.'))
     } finally {
       setOptimizingStorage(false)
+    }
+  }
+
+  const handleClearMediaCache = async () => {
+    setClearingCache(true)
+    try {
+      const cleared = await clearMediaCache()
+      setMediaCache(cleared)
+      toast.success(t('Caché de miniaturas y proxies limpiada.', 'Thumbnails and proxies cache cleared.'))
+    } catch {
+      toast.error(t('No se pudo limpiar la caché de disco.', 'Could not clear disk cache.'))
+    } finally {
+      setClearingCache(false)
     }
   }
 
@@ -407,17 +434,31 @@ export function PreferencesSheet({
                         />
                       </div>
 
-                      <div className="mt-1 flex items-center justify-between text-[10px] text-white/40">
-                        <p>{t('Incluye proyectos, pistas y archivos en caché IndexedDB.', 'Includes projects, tracks, and IndexedDB cache.')}</p>
-                        <button
-                          type="button"
-                          disabled={optimizingStorage}
-                          onClick={() => void handleOptimizeStorage()}
-                          className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 transition-colors disabled:opacity-50"
-                        >
-                          <RefreshCw size={11} className={optimizingStorage ? 'animate-spin' : ''} />
-                          {optimizingStorage ? t('Optimizando…', 'Optimizing…') : t('Optimizar caché', 'Optimize cache')}
-                        </button>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-white/40">
+                        <p className="m-0">
+                          {mediaCache
+                            ? `${t('Caché de miniaturas/proxies en disco', 'Disk thumbnails/proxies cache')}: ${formatCacheBytes(mediaCache.totalBytes)} (${mediaCache.fileCount} ${t('archivos', 'files')})`
+                            : t('Incluye proyectos, pistas y archivos en caché IndexedDB.', 'Includes projects, tracks, and IndexedDB cache.')}
+                        </p>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            disabled={optimizingStorage || clearingCache}
+                            onClick={() => void handleOptimizeStorage()}
+                            className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 transition-colors disabled:opacity-50"
+                          >
+                            <RefreshCw size={11} className={optimizingStorage ? 'animate-spin' : ''} />
+                            {optimizingStorage ? t('Optimizando…', 'Optimizing…') : t('Optimizar caché', 'Optimize cache')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={clearingCache || optimizingStorage}
+                            onClick={() => void handleClearMediaCache()}
+                            className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-50"
+                          >
+                            {clearingCache ? t('Limpiando…', 'Clearing…') : t('Limpiar caché', 'Clear cache')}
+                          </button>
+                        </div>
                       </div>
                     </div>
 

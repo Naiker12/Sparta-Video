@@ -51,8 +51,8 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
             'pointer-events-none block rounded-full shadow-xs transition-transform duration-200 ease-in-out',
             isSm ? 'h-[12px] w-[12px]' : 'h-[14px] w-[14px]',
             checked
-              ? (isSm ? 'bg-white translate-x-[14px]' : 'bg-white translate-x-[16px]')
-              : 'bg-white/80 translate-x-[2px]'
+              ? (isSm ? 'bg-primary-foreground translate-x-[14px]' : 'bg-primary-foreground translate-x-[16px]')
+              : 'bg-foreground/75 translate-x-[2px]'
           )}
         />
       </button>

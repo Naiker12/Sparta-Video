@@ -44,6 +44,45 @@ function detectAspectRatio(): ImageAspectRatio {
   return '16:9'
 }
 
+function isStickmanGuide(guide: AIVideoGuide): boolean {
+  const corpus = [
+    guide.objective,
+    guide.format,
+    guide.hook,
+    ...(guide.scenes ?? []).map((s) => `${s.title} ${s.visual}`),
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return /stickman|stick\s*figure|monigote|palitos|whiteboard/i.test(corpus)
+}
+
+function buildSceneVisualPrompt(scenePrompt: string, guide: AIVideoGuide): string {
+  if (isStickmanGuide(guide)) {
+    return `${scenePrompt}. Style Bible: 2D Stickman animation frame, clean bold black ink outlines, expressive minimalist stick figure character, consistent stroke weight, clean uncluttered flat 2D background, cohesive series look, no photorealism.`
+  }
+  return `${scenePrompt}. Style: ${guide.objective}. Cohesive visual style, crisp framing, clean composition.`
+}
+
+async function measureAudioDurationSeconds(blob: Blob, fallbackSeconds: number): Promise<number> {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return fallbackSeconds
+    const ctx = new AudioCtx()
+    try {
+      const arrayBuf = await blob.arrayBuffer()
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0))
+      if (Number.isFinite(decoded.duration) && decoded.duration > 0.2) {
+        return Math.round(decoded.duration * 10) / 10
+      }
+    } finally {
+      await ctx.close().catch(() => {})
+    }
+  } catch {
+    /* fallback to estimate in headless/unsupported decoders */
+  }
+  return fallbackSeconds
+}
+
 export function createInitialPipelineStages(): SubagentStageState[] {
   return [
     { id: 'director', title: 'Subagente Director · Escenas y guion', status: 'pending' },
@@ -107,7 +146,7 @@ export async function runGuideProductionPipeline(
         const res = await generateAIImage({
           profile: imageAssignment.profile,
           modelId: imageAssignment.model.id,
-          prompt: `${scene.prompt}. Style: ${guide.objective}. High quality cinematic frame, crisp lighting, cohesive visual style.`,
+          prompt: buildSceneVisualPrompt(scene.prompt, guide),
           aspectRatio,
           signal,
         })
@@ -121,13 +160,12 @@ export async function runGuideProductionPipeline(
           id: assetId,
           title: `${scene.title} (IA)`,
           detail: `IMAGE · ${sizeKb} KB`,
+          thumb: 'linear-gradient(135deg,#0ea5e9,#1e293b)',
           type: 'image',
           durationSeconds: scene.durationSeconds,
           status: 'ready',
-          mimeType: res.mimeType,
-          fileSize: res.blob.size,
         }
-        useEditorStore.getState().addAsset(asset)
+        useEditorStore.getState().addAssets([asset])
         generatedVisuals.push({ asset, title: scene.title, duration: scene.durationSeconds })
       } catch {
         visualErrors += 1
@@ -145,6 +183,17 @@ export async function runGuideProductionPipeline(
   }
 
   // --- Stage 3: Subagente de Voz (TTS) ---
+  if (signal?.aborted) {
+    patchStage('voice', 'skipped', 'Cancelado por el usuario')
+    patchStage('editor', 'skipped', 'Cancelado por el usuario')
+    return {
+      imagesCreated: generatedVisuals.length,
+      audioCreated: false,
+      clipsMounted: 0,
+      markersAdded: 0,
+      subtitlesAdded: false,
+    }
+  }
   let voiceAsset: MediaItem | null = null
   if (!voiceAssignment || !fullNarration) {
     patchStage('voice', 'skipped', 'Sin modelo de voz asignado en Preferencias')
@@ -185,19 +234,19 @@ export async function runGuideProductionPipeline(
       const filename = `locucion-sparta-ai.${ext}`
       const file = new File([blob], filename, { type: mimeType })
       await storeMediaFile(assetId, file)
-      const estDuration = Math.max(4, Math.round(fullNarration.length / 14))
+      const fallbackDuration = Math.max(4, Math.round(fullNarration.length / 14))
+      const realDuration = await measureAudioDurationSeconds(blob, fallbackDuration)
       voiceAsset = {
         id: assetId,
         title: 'Locución Sparta AI',
         detail: `AUDIO · ${Math.max(1, Math.round(blob.size / 1000))} KB`,
+        thumb: 'linear-gradient(135deg,#10b981,#064e3b)',
         type: 'audio',
-        durationSeconds: estDuration,
+        durationSeconds: realDuration,
         status: 'ready',
-        mimeType,
-        fileSize: blob.size,
       }
-      useEditorStore.getState().addAsset(voiceAsset)
-      patchStage('voice', 'done', `Voz lista (${estDuration}s)`)
+      useEditorStore.getState().addAssets([voiceAsset])
+      patchStage('voice', 'done', `Voz lista (${realDuration}s)`)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al generar voz'
       patchStage('voice', 'error', msg.slice(0, 70))
@@ -205,39 +254,47 @@ export async function runGuideProductionPipeline(
   }
 
   // --- Stage 4: Subagente Montador (Línea de tiempo) ---
+  if (signal?.aborted) {
+    patchStage('editor', 'skipped', 'Cancelado por el usuario')
+    return {
+      imagesCreated: generatedVisuals.length,
+      audioCreated: Boolean(voiceAsset),
+      clipsMounted: 0,
+      markersAdded: 0,
+      subtitlesAdded: false,
+    }
+  }
   patchStage('editor', 'running', 'Montando escenas, voz, marcadores y subtítulos…')
   const store = useEditorStore.getState()
+  const totalVisualPlanned = generatedVisuals.reduce((acc, item) => acc + item.duration, 0)
+  const syncScale =
+    voiceAsset?.durationSeconds && totalVisualPlanned > 0
+      ? voiceAsset.durationSeconds / totalVisualPlanned
+      : 1
   let cursor = 0
   let clipsMounted = 0
   let markersAdded = 0
 
-  for (const item of generatedVisuals) {
-    store.addClip('video', {
-      title: item.title,
-      start: cursor,
-      duration: item.duration,
-      color: '#0ea5e9',
-      thumbnail: item.asset.title,
-      sourceAssetId: item.asset.id,
-      kind: 'video',
-    })
-    store.addMarker(cursor, item.title)
-    cursor += item.duration
-    clipsMounted += 1
-    markersAdded += 1
-  }
+  store.runTransaction(() => {
+    for (const item of generatedVisuals) {
+      const syncedDuration = Math.max(1, Math.round(item.duration * syncScale * 10) / 10)
+      const assetWithSyncedDur: MediaItem = { ...item.asset, durationSeconds: syncedDuration }
+      const clipId = useEditorStore.getState().addMedia(assetWithSyncedDur, cursor)
+      if (clipId) {
+        clipsMounted += 1
+      }
+      useEditorStore.getState().addMarker(cursor, item.title)
+      cursor += syncedDuration
+      markersAdded += 1
+    }
 
-  if (voiceAsset) {
-    store.addClip('audio', {
-      title: voiceAsset.title,
-      start: 0,
-      duration: voiceAsset.durationSeconds ?? Math.max(6, cursor),
-      color: '#10b981',
-      sourceAssetId: voiceAsset.id,
-      kind: 'audio',
-    })
-    clipsMounted += 1
-  }
+    if (voiceAsset) {
+      const clipId = useEditorStore.getState().addMedia(voiceAsset, 0)
+      if (clipId) {
+        clipsMounted += 1
+      }
+    }
+  })
 
   // Add synchronized dynamic Hormozi subtitles from scene narration lines
   let subtitlesAdded = false
@@ -251,9 +308,9 @@ export async function runGuideProductionPipeline(
     })
     const res = applyAIOperations([
       {
-        type: 'generate_pro_subtitles',
+        type: 'generate_subtitles',
         presetId: 'hormozi-karaoke',
-        cues,
+        entries: cues,
       },
     ])
     subtitlesAdded = res.applied > 0

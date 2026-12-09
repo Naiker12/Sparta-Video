@@ -75,6 +75,22 @@ export async function loadMediaSource(id: string, localPath?: string): Promise<s
   return blob ? URL.createObjectURL(blob) : null
 }
 
+/**
+ * Loads the fastest playable preview source for the monitor:
+ * prefers a cached low-res editing proxy on desktop, then the local original via asset://,
+ * and falls back to IndexedDB Blob URLs. Export always uses full-resolution originals.
+ */
+export async function loadPreviewMediaSource(
+  id: string,
+  asset?: { proxyPath?: string; sourcePath?: string },
+): Promise<string | null> {
+  if (asset?.proxyPath) {
+    const proxyUrl = native.resolveMediaUrl(asset.proxyPath)
+    if (proxyUrl) return proxyUrl
+  }
+  return loadMediaSource(id, asset?.sourcePath)
+}
+
 const audioWaveformCache = new Map<string, Promise<number[] | null>>()
 
 export function loadAudioWaveform(id: string, bars = 92, localPath?: string): Promise<number[] | null> {

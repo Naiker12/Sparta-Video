@@ -26,6 +26,9 @@ export function createWebNative(): PlatformNative {
     async detectScenes() {
       return null
     },
+    async makeProxy() {
+      return null
+    },
     secrets: {
       async isConfigured(profileId: string): Promise<boolean> {
         return Boolean(getSessionKey(profileId))

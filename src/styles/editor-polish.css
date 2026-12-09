@@ -1105,9 +1105,9 @@
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  background: #0b0e14;
+  background: var(--background);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   width: 100%;
   min-width: 0;
 }
@@ -1115,11 +1115,11 @@
 .export-summary-thumb {
   width: 82px;
   height: 48px;
-  border-radius: 5px;
+  border-radius: 6px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border);
   flex-shrink: 0;
-  background: #141923;
+  background: var(--card);
 }
 
 .export-summary-thumb-img {
@@ -1316,9 +1316,9 @@
   gap: 8px;
   margin-top: 6px;
   padding: 6px 10px;
-  background: #0b0e14;
+  background: var(--background);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   width: 100%;
   min-width: 0;
 }
@@ -1353,9 +1353,9 @@
 }
 
 .export-destination-btn {
-  background: #1b2230;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
+  background: var(--secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
   color: var(--text-dim);
   padding: 2px 8px;
   font-size: 11px;
@@ -2765,7 +2765,7 @@
 .effect-library-card { position: relative; min-width: 0; min-height: 0 !important; padding: 7px !important; gap: 7px !important; border-color: var(--line) !important; background: var(--panel-raised) !important; }
 .effect-library-card:hover,.effect-library-card:focus-visible { border-color: color-mix(in srgb, var(--accent) 58%, var(--line)) !important; background: var(--panel-elevated) !important; }
 .effect-library-card.is-applied { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 4px 12px rgba(0,0,0,.16); }
-.effect-preview-thumb,.transition-preview-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; flex: none; overflow: hidden; border: 1px solid rgba(255,255,255,.1); border-radius: 6px; background: #0b1019; isolation: isolate; }
+.effect-preview-thumb,.transition-preview-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; flex: none; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--background); isolation: isolate; }
 .effect-preview-scene { position: absolute; inset: 0; display: block; overflow: hidden; background: linear-gradient(150deg,#75b2cb 0%,#d79d66 45%,#283d37 46%,#12202a 100%); }
 .effect-preview-scene img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease, filter .25s ease; }
 .effect-preview-placeholder { position: absolute; inset: 0; background: linear-gradient(155deg,transparent 43%,rgba(12,24,29,.9) 44%),linear-gradient(25deg,#101b26 7%,#2d534f 44%,#e9b479 45%,#84bfd6 85%); }

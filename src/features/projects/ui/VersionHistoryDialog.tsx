@@ -126,7 +126,7 @@ export function VersionHistoryDialog({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="p-1 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -141,7 +141,7 @@ export function VersionHistoryDialog({
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder={t('Nombre del nuevo punto (ej: Antes de cortar audio)', 'Checkpoint name (e.g., Before audio trimming)')}
-              className="flex-1 px-3 py-1.5 bg-[#101217] border border-[#2c3140] focus:border-primary focus:outline-none rounded-xl text-xs text-white placeholder-muted-foreground"
+              className="flex-1 px-3 py-1.5 bg-secondary/50 border border-border focus:border-primary focus:outline-none rounded-xl text-xs text-foreground placeholder:text-muted-foreground"
             />
             <button
               type="submit"
@@ -160,9 +160,9 @@ export function VersionHistoryDialog({
                 {t('Cargando versiones…', 'Loading versions…')}
               </div>
             ) : snapshots.length === 0 ? (
-              <div className="py-8 text-center space-y-1.5 bg-[#121419] rounded-xl border border-[#232732] p-6">
+              <div className="py-8 text-center space-y-1.5 bg-secondary/35 rounded-xl border border-border p-6">
                 <Clock size={24} className="mx-auto text-muted-foreground/40" />
-                <p className="text-xs font-medium text-white/80">
+                <p className="text-xs font-medium text-foreground/85">
                   {t('No hay puntos de restauración', 'No restore points yet')}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
@@ -176,12 +176,12 @@ export function VersionHistoryDialog({
               snapshots.map((snap) => (
                 <div
                   key={snap.id}
-                  className="flex items-center justify-between p-3.5 bg-[#13151b] hover:bg-[#181b22] border border-[#242834] rounded-xl transition-colors"
+                  className="flex items-center justify-between p-3.5 bg-secondary/40 hover:bg-secondary/70 border border-border rounded-xl transition-colors"
                 >
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-semibold text-white truncate">{snap.label}</h4>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1e222d] border border-[#2b303e] text-muted-foreground font-mono shrink-0">
+                      <h4 className="text-xs font-semibold text-foreground truncate">{snap.label}</h4>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted border border-border text-muted-foreground font-mono shrink-0">
                         {snap.clipCount} {snap.clipCount === 1 ? 'clip' : 'clips'} · {formatDurationCompact(snap.durationSeconds)}
                       </span>
                     </div>

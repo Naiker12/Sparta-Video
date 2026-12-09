@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { extractAIProposal, extractAIVideoGuide, applyAIOperations, formatOperationLabel, type AIProposal } from './ai-operations'
+import {
+  extractAIProposal,
+  extractAIVideoGuide,
+  applyAIOperations,
+  formatOperationLabel,
+  getDestructiveOperations,
+  type AIProposal,
+} from './ai-operations'
 import { useEditorStore } from '../editor-store'
 import { demoTracks, demoMedia } from '../editor-store.fixtures'
 
@@ -150,5 +157,38 @@ describe('AI operations and proposal parser', () => {
     const extractedGuide = extractAIVideoGuide(guideOnly)
     expect(extractedGuide?.objective).toBe('Guía previa sin operaciones')
     expect(extractedGuide?.checklist).toHaveLength(2)
+  })
+
+  it('commits all AI operations as a single atomic undoable transaction', () => {
+    useEditorStore.setState({ past: [], future: [] })
+    const initialMarkers = useEditorStore.getState().markers.length
+    const initialSequence = useEditorStore.getState().sequence
+
+    const result = applyAIOperations([
+      { type: 'add_marker', time: 1, label: 'M1' },
+      { type: 'add_marker', time: 2, label: 'M2' },
+      { type: 'set_clip_volume', clipId: 'c2', volume: 40 },
+      { type: 'set_sequence', width: 1080, height: 1920, frameRate: 30 },
+    ])
+
+    expect(result.applied).toBe(4)
+    expect(useEditorStore.getState().past).toHaveLength(1)
+
+    useEditorStore.getState().undo()
+    const reverted = useEditorStore.getState()
+    expect(reverted.markers).toHaveLength(initialMarkers)
+    expect(reverted.sequence).toEqual(initialSequence)
+    expect(reverted.past).toHaveLength(0)
+  })
+
+  it('flags destructive or structural operations for confirmation', () => {
+    const destructive = getDestructiveOperations([
+      { type: 'add_marker', time: 1, label: 'Intro' },
+      { type: 'delete_clip', clipId: 'c1' },
+      { type: 'set_sequence', width: 1080, height: 1920, frameRate: 30 },
+      { type: 'set_clip_volume', clipId: 'c2', volume: 80 },
+    ])
+    expect(destructive).toHaveLength(2)
+    expect(destructive.map((op) => op.type)).toEqual(['delete_clip', 'set_sequence'])
   })
 })

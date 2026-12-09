@@ -7,7 +7,7 @@ export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
       ref={ref}
       data-slot="card"
       className={cn(
-        'flex flex-col gap-3 rounded-xl border border-border/80 bg-card/90 text-card-foreground shadow-sm backdrop-blur-xs',
+        'flex flex-col gap-3 rounded-2xl border border-border/80 bg-card/95 text-card-foreground shadow-xs transition-colors',
         className,
       )}
       {...props}

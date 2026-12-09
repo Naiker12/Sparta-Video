@@ -1,8 +1,10 @@
-import { ChevronDown, Columns2, CopyPlus, FolderOpen, Home, Pencil, Redo2, RefreshCw, Settings2, Undo2, Upload, Zap } from 'lucide-react'
+import { ChevronDown, Columns2, CopyPlus, FolderOpen, Home, Pencil, Redo2, RefreshCw, Search, Settings2, Undo2, Upload, Zap } from 'lucide-react'
 import { ActionMenu } from '../components/ActionMenu'
 import { FileMenu } from './FileMenu'
 import { retryProjectSave } from '../editor-store'
 import { t } from '../../../shared/i18n/locale'
+import { Kbd } from '../../../shared/ui/kbd'
+import { Tooltip } from '../../../shared/ui/tooltip'
 import { toast } from '../../../shared/ui/toast-service'
 
 interface TitleBarProps {
@@ -32,6 +34,7 @@ interface TitleBarProps {
   onExportVideo: () => void
   onOpenSettings: () => void
   onOpenRename: () => void
+  onOpenCommandPalette?: () => void
   onToggleTimelineExpanded: () => void
 }
 
@@ -62,6 +65,7 @@ export function TitleBar({
   onExportVideo,
   onOpenSettings,
   onOpenRename,
+  onOpenCommandPalette,
   onToggleTimelineExpanded,
 }: TitleBarProps) {
   const renderSaveStatusIndicator = () => {
@@ -88,7 +92,7 @@ export function TitleBar({
             <button
               type="button"
               onClick={() => retryProjectSave()}
-              className="ml-1 p-0.5 hover:text-white hover:bg-red-500/20 rounded cursor-pointer transition-colors"
+              className="ml-1 p-0.5 hover:text-destructive hover:bg-destructive/15 rounded cursor-pointer transition-colors"
               title={t('Reintentar guardado', 'Retry save')}
             >
               <RefreshCw size={11} className="inline" />
@@ -197,44 +201,62 @@ export function TitleBar({
       </div>
 
       <div className="titlebar-right flex items-center gap-1.5">
-        <button
-          type="button"
-          className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
-          aria-label={t('Deshacer', 'Undo')}
-          title={t('Deshacer (Ctrl+Z)', 'Undo (Ctrl+Z)')}
-          onClick={undo}
-          disabled={!pastLength}
-        >
-          <Undo2 size={15} />
-        </button>
-        <button
-          type="button"
-          className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
-          aria-label={t('Rehacer', 'Redo')}
-          title={t('Rehacer (Ctrl+Shift+Z)', 'Redo (Ctrl+Shift+Z)')}
-          onClick={redo}
-          disabled={!futureLength}
-        >
-          <Redo2 size={15} />
-        </button>
-        <button
-          type="button"
-          className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
-          aria-label={t('Paneles / Asistente', 'Panels / Assistant')}
-          title={t('Paneles / Asistente', 'Panels / Assistant')}
-          onClick={toggleAssistant}
-        >
-          <Columns2 size={15} />
-        </button>
-        <button
-          type="button"
-          className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
-          aria-label="Open preferences"
-          title={t('Preferencias', 'Preferences')}
-          onClick={onOpenSettings}
-        >
-          <Settings2 size={15} />
-        </button>
+        {onOpenCommandPalette && (
+          <Tooltip content={t('Paleta de comandos', 'Command palette')} shortcut={['Ctrl', 'K']}>
+            <button
+              type="button"
+              className="hidden sm:flex h-7 items-center gap-1.5 rounded-[6px] border border-border/70 bg-secondary/40 px-2 text-[11px] text-muted-foreground hover:bg-secondary/80 hover:text-foreground transition-colors cursor-pointer"
+              aria-label={t('Paleta de comandos', 'Command palette')}
+              onClick={onOpenCommandPalette}
+            >
+              <Search size={12} />
+              <span className="hidden md:inline">{t('Comandos', 'Commands')}</span>
+              <Kbd className="h-4 min-w-4 px-1 text-[9px]">Ctrl+K</Kbd>
+            </button>
+          </Tooltip>
+        )}
+        <Tooltip content={t('Deshacer', 'Undo')} shortcut={['Ctrl', 'Z']}>
+          <button
+            type="button"
+            className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
+            aria-label={t('Deshacer', 'Undo')}
+            onClick={undo}
+            disabled={!pastLength}
+          >
+            <Undo2 size={15} />
+          </button>
+        </Tooltip>
+        <Tooltip content={t('Rehacer', 'Redo')} shortcut={['Ctrl', 'Shift', 'Z']}>
+          <button
+            type="button"
+            className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
+            aria-label={t('Rehacer', 'Redo')}
+            onClick={redo}
+            disabled={!futureLength}
+          >
+            <Redo2 size={15} />
+          </button>
+        </Tooltip>
+        <Tooltip content={t('Paneles / Asistente IA', 'Panels / AI Assistant')}>
+          <button
+            type="button"
+            className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
+            aria-label={t('Paneles / Asistente', 'Panels / Assistant')}
+            onClick={toggleAssistant}
+          >
+            <Columns2 size={15} />
+          </button>
+        </Tooltip>
+        <Tooltip content={t('Preferencias e IA', 'Preferences & AI')}>
+          <button
+            type="button"
+            className="titlebar-icon-btn w-7 h-7 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-secondary/60 flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Open preferences"
+            onClick={onOpenSettings}
+          >
+            <Settings2 size={15} />
+          </button>
+        </Tooltip>
         <button
           type="button"
           className="btn-export-primary h-8 px-3 rounded-[6px] bg-primary text-primary-foreground font-semibold text-xs hover:brightness-110 flex items-center gap-1.5 transition-all cursor-pointer shadow-xs disabled:opacity-50 disabled:pointer-events-none"

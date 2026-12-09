@@ -59,10 +59,20 @@ impl SseParser {
     }
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCallDelta {
+    pub index: usize,
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub arguments_chunk: Option<String>,
+    pub complete_arguments: Option<Value>,
+}
+
+#[derive(Debug, Default, PartialEq)]
 pub struct ParsedDelta {
     pub text: Option<String>,
     pub reasoning: Option<String>,
+    pub tool_calls: Vec<ToolCallDelta>,
     pub finish_reason: Option<String>,
     pub input_tokens: Option<u32>,
     pub output_tokens: Option<u32>,
@@ -99,6 +109,35 @@ pub fn parse_openai_sse_data(data: &str) -> Option<ParsedDelta> {
                     out.reasoning = Some(reasoning.to_string());
                 }
             }
+            if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
+                for (fallback_idx, call) in calls.iter().enumerate() {
+                    let index = call
+                        .get("index")
+                        .and_then(Value::as_u64)
+                        .map(|v| v as usize)
+                        .unwrap_or(fallback_idx);
+                    let id = call.get("id").and_then(Value::as_str).map(str::to_string);
+                    let func = call.get("function");
+                    let name = func
+                        .and_then(|f| f.get("name"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    let arguments_chunk = func
+                        .and_then(|f| f.get("arguments"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string);
+                    if id.is_some() || name.is_some() || arguments_chunk.is_some() {
+                        out.tool_calls.push(ToolCallDelta {
+                            index,
+                            id,
+                            name,
+                            arguments_chunk,
+                            complete_arguments: None,
+                        });
+                    }
+                }
+            }
         }
         if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
             out.finish_reason = Some(reason.to_string());
@@ -129,6 +168,24 @@ pub fn parse_anthropic_sse_data(data: &str) -> Option<ParsedDelta> {
     let mut out = ParsedDelta::default();
 
     match kind {
+        "content_block_start" => {
+            if let Some(block) = payload.get("content_block") {
+                if block.get("type").and_then(Value::as_str) == Some("tool_use") {
+                    let index = payload
+                        .get("index")
+                        .and_then(Value::as_u64)
+                        .map(|v| v as usize)
+                        .unwrap_or(0);
+                    out.tool_calls.push(ToolCallDelta {
+                        index,
+                        id: block.get("id").and_then(Value::as_str).map(str::to_string),
+                        name: block.get("name").and_then(Value::as_str).map(str::to_string),
+                        arguments_chunk: None,
+                        complete_arguments: None,
+                    });
+                }
+            }
+        }
         "content_block_delta" => {
             if let Some(delta) = payload.get("delta") {
                 match delta.get("type").and_then(Value::as_str).unwrap_or("") {
@@ -143,6 +200,24 @@ pub fn parse_anthropic_sse_data(data: &str) -> Option<ParsedDelta> {
                         if let Some(thinking) = delta.get("thinking").and_then(Value::as_str) {
                             if !thinking.is_empty() {
                                 out.reasoning = Some(thinking.to_string());
+                            }
+                        }
+                    }
+                    "input_json_delta" => {
+                        if let Some(partial) = delta.get("partial_json").and_then(Value::as_str) {
+                            if !partial.is_empty() {
+                                let index = payload
+                                    .get("index")
+                                    .and_then(Value::as_u64)
+                                    .map(|v| v as usize)
+                                    .unwrap_or(0);
+                                out.tool_calls.push(ToolCallDelta {
+                                    index,
+                                    id: None,
+                                    name: None,
+                                    arguments_chunk: Some(partial.to_string()),
+                                    complete_arguments: None,
+                                });
                             }
                         }
                     }
@@ -189,13 +264,24 @@ pub fn parse_gemini_sse_data(data: &str) -> Option<ParsedDelta> {
     {
         let mut text_buf = String::new();
         let mut reasoning_buf = String::new();
-        for part in parts {
+        for (part_idx, part) in parts.iter().enumerate() {
             let is_thought = part.get("thought").and_then(Value::as_bool).unwrap_or(false);
             if let Some(text) = part.get("text").and_then(Value::as_str) {
                 if is_thought {
                     reasoning_buf.push_str(text);
                 } else {
                     text_buf.push_str(text);
+                }
+            }
+            if let Some(fc) = part.get("functionCall") {
+                if let Some(name) = fc.get("name").and_then(Value::as_str) {
+                    out.tool_calls.push(ToolCallDelta {
+                        index: part_idx,
+                        id: None,
+                        name: Some(name.to_string()),
+                        arguments_chunk: None,
+                        complete_arguments: fc.get("args").cloned(),
+                    });
                 }
             }
         }
@@ -287,5 +373,36 @@ mod tests {
         assert_eq!(delta.finish_reason.as_deref(), Some("STOP"));
         assert_eq!(delta.input_tokens, Some(120));
         assert_eq!(delta.output_tokens, Some(45));
+    }
+
+    #[test]
+    fn parses_native_tool_calls_across_providers() {
+        let openai = parse_openai_sse_data(
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"propose_timeline_edits","arguments":"{\"title\":"}}]}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(openai.tool_calls.len(), 1);
+        assert_eq!(openai.tool_calls[0].name.as_deref(), Some("propose_timeline_edits"));
+        assert_eq!(openai.tool_calls[0].arguments_chunk.as_deref(), Some("{\"title\":"));
+
+        let anthropic_start = parse_anthropic_sse_data(
+            r#"{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"propose_timeline_edits"}}"#,
+        )
+        .unwrap();
+        assert_eq!(anthropic_start.tool_calls[0].name.as_deref(), Some("propose_timeline_edits"));
+
+        let anthropic_delta = parse_anthropic_sse_data(
+            r#"{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"operations\":[]}"}}"#,
+        )
+        .unwrap();
+        assert_eq!(anthropic_delta.tool_calls[0].arguments_chunk.as_deref(), Some("{\"operations\":[]}"));
+
+        let gemini = parse_gemini_sse_data(
+            r#"{"candidates":[{"content":{"parts":[{"functionCall":{"name":"propose_timeline_edits","args":{"title":"Test","summary":"Ok","operations":[]}}}]}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(gemini.tool_calls.len(), 1);
+        assert_eq!(gemini.tool_calls[0].name.as_deref(), Some("propose_timeline_edits"));
+        assert!(gemini.tool_calls[0].complete_arguments.is_some());
     }
 }

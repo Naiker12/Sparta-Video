@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AssistantMode } from '../components/AssistantPanel'
+import { CommandPalette } from '../components/CommandPalette'
 import { ExportDialog } from '../components/ExportDialog'
 import { PreferencesSheet } from '../components/PreferencesSheet'
 import { RenameProjectDialog } from '../components/RenameProjectDialog'
@@ -31,7 +32,9 @@ import {
 import { EditorWorkspace } from './EditorWorkspace'
 import { TitleBar } from './TitleBar'
 import { t } from '../../../shared/i18n/locale'
+import { native } from '../../../platform/native'
 import { Toaster } from '../../../shared/ui/toast'
+import { TooltipProvider } from '../../../shared/ui/tooltip'
 import { toast } from '../../../shared/ui/toast-service'
 
 export interface EditorShellProps {
@@ -118,6 +121,7 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
   const [renameOpen, setRenameOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [saveAsTemplateOpen, setSaveAsTemplateOpen] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [scriptToVideoOpen, setScriptToVideoOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [extractingSubtitles, setExtractingSubtitles] = useState(false)
@@ -210,6 +214,8 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
     redo,
     moveClip,
     setPlayhead,
+    setPlaying,
+    onOpenCommandPalette: () => setCommandPaletteOpen((prev) => !prev),
     duplicateClip,
     deleteClip,
     splitClip,
@@ -341,6 +347,7 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
   }
 
   return (
+    <TooltipProvider>
     <main className="app-shell">
       <TitleBar
         projectName={projectName}
@@ -369,6 +376,7 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         onExportVideo={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenRename={() => setRenameOpen(true)}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onToggleTimelineExpanded={toggleTimelineExpanded}
       />
       <input
@@ -537,6 +545,66 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         open={scriptToVideoOpen}
         onOpenChange={setScriptToVideoOpen}
       />
+      <CommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        canUndo={past.length > 0}
+        canRedo={future.length > 0}
+        hasSelectedClip={Boolean(selectedClipId)}
+        canExport={canExport}
+        onTogglePlay={togglePlayback}
+        onSplitClip={() => {
+          if (selectedClipId) splitClip(selectedClipId, useEditorStore.getState().playhead)
+        }}
+        onDuplicateClip={() => {
+          if (selectedClipId) duplicateClip(selectedClipId)
+        }}
+        onUndo={undo}
+        onRedo={redo}
+        onAddMarker={() => addMarker(useEditorStore.getState().playhead)}
+        onSetSequence={(width, height, fps) => {
+          setSequence({ width, height, frameRate: fps })
+          toast.success(t(`Secuencia cambiada a ${width}×${height}`, `Sequence set to ${width}×${height}`))
+        }}
+        onImportMedia={() => fileInput.current?.click()}
+        onToggleAssistant={toggleAssistant}
+        onOpenScriptToVideo={() => setScriptToVideoOpen(true)}
+        onGenerateProxies={
+          native.isDesktop
+            ? () => {
+                const videoAssets = assets.filter((a) => a.type === 'video' && a.sourcePath && !a.proxyPath)
+                if (!videoAssets.length) {
+                  toast.info(t('Todos los videos locales ya tienen proxy o no hay videos con ruta local', 'All local videos already have proxies or no local video paths found'))
+                  return
+                }
+                const toastId = toast.loading(t(`Generando proxies 540p para ${videoAssets.length} video(s)…`, `Generating 540p proxies for ${videoAssets.length} video(s)…`))
+                void Promise.all(
+                  videoAssets.map(async (asset) => {
+                    try {
+                      const proxyPath = await native.makeProxy(asset.sourcePath!, 540)
+                      if (proxyPath) {
+                        updateAsset(asset.id, { proxyPath })
+                        return true
+                      }
+                    } catch {
+                      return false
+                    }
+                    return false
+                  }),
+                ).then((results) => {
+                  const okCount = results.filter(Boolean).length
+                  if (okCount > 0) {
+                    toast.success(t(`${okCount} proxy(s) listos para edición fluida`, `${okCount} proxy(s) ready for smooth editing`), { id: toastId })
+                  } else {
+                    toast.error(t('No se pudieron generar proxies (verifica que FFmpeg esté instalado)', 'Could not generate proxies (ensure FFmpeg is installed)'), { id: toastId })
+                  }
+                })
+              }
+            : undefined
+        }
+        onOpenExport={() => setExportOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
       {currentProjectId && (
         <VersionHistoryDialog
           open={historyOpen}
@@ -550,5 +618,6 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
       )}
       <Toaster />
     </main>
+    </TooltipProvider>
   )
 }

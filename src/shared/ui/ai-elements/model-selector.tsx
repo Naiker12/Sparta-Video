@@ -18,6 +18,7 @@ export interface ModelSelectorProps {
   ariaLabel: string
   className?: string
   showIcon?: boolean
+  variant?: 'default' | 'ghost'
 }
 
 export function ModelSelector({
@@ -28,6 +29,7 @@ export function ModelSelector({
   ariaLabel,
   className,
   showIcon = true,
+  variant = 'default',
 }: ModelSelectorProps) {
   const selectedOption = options.find((opt) => opt.value === value)
   return (
@@ -35,12 +37,14 @@ export function ModelSelector({
       <SelectTrigger
         aria-label={ariaLabel}
         className={cn(
-          'h-7 min-w-0 rounded-lg border-border/80 bg-secondary/45 px-2 text-[11px] font-medium text-foreground shadow-none hover:bg-secondary/75',
+          variant === 'ghost'
+            ? 'h-7 min-w-0 rounded-lg border-transparent bg-transparent px-1.5 text-[11.5px] font-medium text-foreground/90 shadow-none hover:bg-secondary/60 focus:ring-0'
+            : 'h-7 min-w-0 rounded-lg border-border/80 bg-secondary/45 px-2 text-[11px] font-medium text-foreground shadow-none hover:bg-secondary/75',
           className,
         )}
       >
         <span className="flex min-w-0 items-center gap-1.5 truncate">
-          {showIcon && !selectedOption?.icon && <Cpu size={11} className="shrink-0 text-primary" />}
+          {showIcon && !selectedOption?.icon && <Cpu size={12} className="shrink-0 text-muted-foreground" />}
           <span className="truncate">
             <SelectValue placeholder={placeholder} />
           </span>

@@ -8,7 +8,7 @@ export const Queue = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLD
     <div
       ref={ref}
       data-slot="ai-queue"
-      className={cn('space-y-2 rounded-xl border border-border/80 bg-card/70 p-2.5', className)}
+      className={cn('space-y-2 rounded-2xl border border-border/80 bg-card/90 p-3', className)}
       {...props}
     />
   ),

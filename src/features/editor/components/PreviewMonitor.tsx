@@ -7,7 +7,7 @@ import type { Clip, EffectInstance, MediaItem, TimelineMarker, Track } from '../
 import { usePlayheadStore } from '../playback/playhead-store'
 import { formatTimecode, parseTimecode } from '../timecode'
 import { t } from '../../../shared/i18n/locale'
-import { loadMediaSource } from '../services/media-storage'
+import { loadPreviewMediaSource } from '../services/media-storage'
 import { getInterpolatedOpacity, getInterpolatedTransform } from '../services/keyframe-interpolation'
 import { computeTextAnimationState, getDefaultTextStyle } from '../services/text-presets'
 import { useEditorStore } from '../editor-store'
@@ -247,7 +247,7 @@ export function PreviewMonitor({
     }
     let cancelled = false
     let nextUrl: string | null = null
-    void loadMediaSource(sourceAssetId).then((url) => {
+    void loadPreviewMediaSource(sourceAssetId, assetItem).then((url) => {
       nextUrl = url
       if (cancelled) { if (url) URL.revokeObjectURL(url); return }
       setSourceState({ assetId: sourceAssetId, status: url ? 'ready' : 'missing', ...(url ? { url } : {}) })
@@ -291,13 +291,14 @@ export function PreviewMonitor({
 
     void Promise.all(missing.map(async ({ clip: item, assetId }) => {
       try {
-        return { clipId: item.id, assetId, url: await loadMediaSource(assetId) }
+        const asset = assets?.find((a) => a.id === assetId)
+        return { clipId: item.id, assetId, url: await loadPreviewMediaSource(assetId, asset) }
       } catch {
         return { clipId: item.id, assetId, url: null }
       }
     })).then((loaded) => {
       if (cancelled) {
-        loaded.forEach(({ url }) => { if (url) URL.revokeObjectURL(url) })
+        loaded.forEach(({ url }) => { if (url?.startsWith('blob:')) URL.revokeObjectURL(url) })
         return
       }
       const next = { ...layerSourcesRef.current }
@@ -309,7 +310,7 @@ export function PreviewMonitor({
             changed = true
           }
         }
-        else if (url) URL.revokeObjectURL(url)
+        else if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
       })
       if (changed) {
         layerSourcesRef.current = next
@@ -317,10 +318,10 @@ export function PreviewMonitor({
       }
     })
     return () => { cancelled = true }
-  }, [visualSources])
+  }, [visualSources, assets])
 
   useEffect(() => () => {
-    Object.values(layerSourcesRef.current).forEach(({ url }) => { if (url) URL.revokeObjectURL(url) })
+    Object.values(layerSourcesRef.current).forEach(({ url }) => { if (url?.startsWith('blob:')) URL.revokeObjectURL(url) })
     layerSourcesRef.current = {}
   }, [])
 
@@ -389,7 +390,12 @@ export function PreviewMonitor({
   // Encaja el lienzo de la secuencia dentro del escenario disponible (como Premiere / Resolve)
   useEffect(() => {
     const stage = stageRef.current
-    if (!stage || typeof ResizeObserver === 'undefined') return
+    if (!stage) return
+    const initial = stage.getBoundingClientRect()
+    if (initial.width > 0 && initial.height > 0) {
+      setStageSize({ w: Math.round(initial.width), h: Math.round(initial.height) })
+    }
+    if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect
       if (rect) setStageSize({ w: Math.round(rect.width), h: Math.round(rect.height) })
@@ -406,14 +412,19 @@ export function PreviewMonitor({
   // Mismo factor que el render de exportación adaptado a la orientación (horizontal 1080 o vertical 1920)
   const refSequenceHeight = sequenceSize.height > sequenceSize.width ? 1920 : 1080
   const textUnit = boxHeight > 0 ? boxHeight / refSequenceHeight : 0.42
-  const canvasBoxStyle = boxWidth > 0
+  const canvasBoxStyle: React.CSSProperties = boxWidth > 0
     ? { width: `${Math.round(boxWidth)}px`, height: `${Math.round(boxHeight)}px` }
-    : { width: 'min(90%, 640px)', aspectRatio: `${sequenceSize.width}/${sequenceSize.height}` }
+    : isSequenceVertical
+      ? { height: 'min(90%, 480px)', maxWidth: '100%', aspectRatio: `${sequenceSize.width}/${sequenceSize.height}` }
+      : { width: 'min(90%, 640px)', maxHeight: '100%', aspectRatio: `${sequenceSize.width}/${sequenceSize.height}` }
 
-  const isLegacyX = sequenceSize.width === 1080 && Math.abs(transform.x - 960) < 5 && (!clip?.keyframes || !clip.keyframes.some((k) => k.property === 'position'))
-  const isLegacyY = sequenceSize.height === 1920 && Math.abs(transform.y - 540) < 5 && (!clip?.keyframes || !clip.keyframes.some((k) => k.property === 'position'))
-  const effectiveTransformX = isLegacyX ? 540 : transform.x
-  const effectiveTransformY = isLegacyY ? 960 : transform.y
+  const isLegacyCenter =
+    (sequenceSize.width !== 1920 || sequenceSize.height !== 1080) &&
+    Math.abs(transform.x - 960) < 5 &&
+    Math.abs(transform.y - 540) < 5 &&
+    (!clip?.keyframes || !clip.keyframes.some((k) => k.property === 'position'))
+  const effectiveTransformX = isLegacyCenter ? sequenceSize.width / 2 : transform.x
+  const effectiveTransformY = isLegacyCenter ? sequenceSize.height / 2 : transform.y
 
   const scaleBoxX = boxWidth > 0 ? boxWidth / sequenceSize.width : 1
   const scaleBoxY = boxHeight > 0 ? boxHeight / sequenceSize.height : 1
@@ -465,7 +476,11 @@ export function PreviewMonitor({
 
   const getLayerStyle = (layerClip: PreviewVisualClip, order: number): React.CSSProperties => {
     const layerTransform = getInterpolatedTransform(layerClip, playhead, sequenceSize)
-    const legacyCenter = sequenceSize.width === 1080 && sequenceSize.height === 1920 && Math.abs(layerTransform.x - 960) < 5 && Math.abs(layerTransform.y - 540) < 5 && !layerClip.keyframes?.some((keyframe) => keyframe.property === 'position')
+    const legacyCenter =
+      (sequenceSize.width !== 1920 || sequenceSize.height !== 1080) &&
+      Math.abs(layerTransform.x - 960) < 5 &&
+      Math.abs(layerTransform.y - 540) < 5 &&
+      !layerClip.keyframes?.some((keyframe) => keyframe.property === 'position')
     const x = legacyCenter ? sequenceSize.width / 2 : layerTransform.x
     const y = legacyCenter ? sequenceSize.height / 2 : layerTransform.y
     const fit = layerClip.fit ?? 'fit'

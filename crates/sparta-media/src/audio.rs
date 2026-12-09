@@ -65,6 +65,14 @@ fn open_audio_decoder(path: &Path) -> Result<(
 /// Designed to run inside `tokio::task::spawn_blocking` and returned as binary IPC bytes.
 pub fn waveform_peaks(path: &Path, bars: usize) -> Result<Vec<u8>, AppError> {
     let bars = bars.clamp(8, 4096);
+    let cache_key = crate::cache::cache_key_for_file(path, &format!("wave_{bars}"));
+    if let Some(ref key) = cache_key {
+        if let Some(cached) = crate::cache::read_cached(key) {
+            if cached.len() == bars {
+                return Ok(cached);
+            }
+        }
+    }
     let (mut format, mut decoder, track_id, _sample_rate, _channels, _total_frames) =
         open_audio_decoder(path)?;
 
@@ -150,6 +158,9 @@ pub fn waveform_peaks(path: &Path, bars: usize) -> Result<Vec<u8>, AppError> {
         out.push((peak * 255.0).round() as u8);
     }
 
+    if let Some(ref key) = cache_key {
+        crate::cache::write_cached(key, &out);
+    }
     Ok(out)
 }
 

@@ -21,7 +21,7 @@ export const Suggestion = React.forwardRef<HTMLButtonElement, SuggestionProps>(
       type="button"
       data-slot="ai-suggestion"
       className={cn(
-        'group flex w-full items-center gap-2.5 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-left text-[11.5px] font-medium text-foreground transition-all hover:border-primary/45 hover:bg-secondary/50 cursor-pointer',
+        'group flex w-full items-center gap-2.5 rounded-xl border border-border/75 bg-secondary/30 px-3 py-2 text-left text-[11.5px] font-medium text-foreground transition-all hover:border-foreground/15 hover:bg-secondary/65 cursor-pointer',
         className,
       )}
       {...props}

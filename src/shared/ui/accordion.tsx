@@ -14,12 +14,12 @@ export function AccordionSection({ title, defaultOpen = true, children, classNam
   const [open, setOpen] = React.useState(defaultOpen)
 
   return (
-    <div className={cn('border-t border-border/60 py-0.5', className)}>
-      <div className="w-full flex items-center justify-between py-1.5 text-[13px] font-semibold text-foreground">
+    <div className={cn('border-t border-border/60 py-1', className)}>
+      <div className="w-full flex items-center justify-between py-1.5 text-[12.5px] font-semibold tracking-tight text-foreground">
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="flex items-center gap-1.5 hover:text-primary transition-colors cursor-pointer select-none text-left"
+          className="flex items-center gap-1.5 rounded-md px-1 py-0.5 -ml-1 hover:bg-secondary/60 hover:text-foreground transition-colors cursor-pointer select-none text-left"
         >
           <ChevronDown
             size={13}

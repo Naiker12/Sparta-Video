@@ -139,6 +139,18 @@ function collectJsonCandidates(text: string): string[] {
   return candidates
 }
 
+export function parseToolCallProposal(
+  toolCalls?: { name: string; arguments: unknown }[],
+): AIProposal | null {
+  if (!toolCalls?.length) return null
+  for (const call of toolCalls) {
+    if (call.name !== 'propose_timeline_edits') continue
+    const valid = aiProposalSchema.safeParse(call.arguments)
+    if (valid.success) return valid.data
+  }
+  return null
+}
+
 /**
  * Parses markdown code blocks with ```json or plain json looking for a structured proposal.
  */
@@ -174,167 +186,180 @@ export function extractAIVideoGuide(text: string): AIVideoGuide | null {
   return null
 }
 
+const DESTRUCTIVE_OP_TYPES: ReadonlySet<AIOperation['type']> = new Set([
+  'delete_clip',
+  'pack_clips',
+  'set_sequence',
+])
+
+export function getDestructiveOperations(operations: AIOperation[]): AIOperation[] {
+  return operations.filter((op) => DESTRUCTIVE_OP_TYPES.has(op.type))
+}
+
 /**
  * Applies a list of validated AI operations onto the editor store as a single undoable transaction.
  */
 export function applyAIOperations(operations: AIOperation[]): { applied: number; failed: number } {
   const store = useEditorStore.getState()
-  let applied = 0
-  let failed = 0
+  return store.runTransaction(() => {
+    let applied = 0
+    let failed = 0
 
-  for (const op of operations) {
-    try {
-      switch (op.type) {
-        case 'add_marker': {
-          store.addMarker(op.time, op.label)
-          applied += 1
-          break
-        }
-        case 'split_clip': {
-          const track = store.tracks.find((trk) => trk.clips.some((c) => c.id === op.clipId))
-          const clip = track?.clips.find((c) => c.id === op.clipId)
-          if (clip && op.time > clip.start && op.time < clip.start + clip.duration) {
-            store.splitClip(op.clipId, op.time)
+    for (const op of operations) {
+      const currentStore = useEditorStore.getState()
+      try {
+        switch (op.type) {
+          case 'add_marker': {
+            currentStore.addMarker(op.time, op.label)
             applied += 1
-          } else {
-            failed += 1
+            break
           }
-          break
-        }
-        case 'delete_clip': {
-          const exists = store.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
-          if (exists) {
-            store.deleteClip(op.clipId)
+          case 'split_clip': {
+            const track = currentStore.tracks.find((trk) => trk.clips.some((c) => c.id === op.clipId))
+            const clip = track?.clips.find((c) => c.id === op.clipId)
+            if (clip && op.time > clip.start && op.time < clip.start + clip.duration) {
+              currentStore.splitClip(op.clipId, op.time)
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'delete_clip': {
+            const exists = currentStore.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
+            if (exists) {
+              currentStore.deleteClip(op.clipId)
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'move_clip': {
+            const exists = currentStore.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
+            if (exists) {
+              currentStore.moveClip(op.clipId, op.start, op.duration)
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'set_clip_volume': {
+            const exists = currentStore.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
+            if (exists) {
+              currentStore.updateClip(op.clipId, { volume: op.volume })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'set_clip_opacity': {
+            const exists = currentStore.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
+            if (exists) {
+              currentStore.updateClip(op.clipId, { opacity: op.opacity })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'add_track': {
+            currentStore.addTrack(op.kind)
             applied += 1
-          } else {
-            failed += 1
+            break
           }
-          break
-        }
-        case 'move_clip': {
-          const exists = store.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
-          if (exists) {
-            store.moveClip(op.clipId, op.start, op.duration)
+          case 'set_clip_fades': {
+            const exists = currentStore.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
+            if (exists) {
+              currentStore.updateClip(op.clipId, {
+                ...(op.fadeIn !== undefined ? { fadeIn: op.fadeIn } : {}),
+                ...(op.fadeOut !== undefined ? { fadeOut: op.fadeOut } : {}),
+              })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'set_clip_transform': {
+            const clip = currentStore.tracks.flatMap((trk) => trk.clips).find((c) => c.id === op.clipId)
+            if (clip) {
+              const current = clip.transform ?? { x: currentStore.sequence.width / 2, y: currentStore.sequence.height / 2, scaleX: 100, scaleY: 100, rotation: 0 }
+              currentStore.updateClip(op.clipId, {
+                transform: {
+                  x: op.x ?? current.x,
+                  y: op.y ?? current.y,
+                  scaleX: op.scaleX ?? current.scaleX,
+                  scaleY: op.scaleY ?? current.scaleY,
+                  rotation: op.rotation ?? current.rotation,
+                },
+              })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'set_clip_blend': {
+            const exists = currentStore.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
+            if (exists) {
+              currentStore.updateClip(op.clipId, { blendMode: op.blendMode })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'duplicate_clip': {
+            const newId = currentStore.duplicateClip(op.clipId)
+            if (newId) applied += 1
+            else failed += 1
+            break
+          }
+          case 'pack_clips': {
+            currentStore.ripplePackTrack(op.trackId)
             applied += 1
-          } else {
-            failed += 1
+            break
           }
-          break
-        }
-        case 'set_clip_volume': {
-          const exists = store.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
-          if (exists) {
-            store.updateClip(op.clipId, { volume: op.volume })
+          case 'set_sequence': {
+            currentStore.setSequence({ width: op.width, height: op.height, frameRate: op.frameRate })
             applied += 1
-          } else {
-            failed += 1
+            break
           }
-          break
-        }
-        case 'set_clip_opacity': {
-          const exists = store.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
-          if (exists) {
-            store.updateClip(op.clipId, { opacity: op.opacity })
-            applied += 1
-          } else {
-            failed += 1
-          }
-          break
-        }
-        case 'add_track': {
-          store.addTrack(op.kind)
-          applied += 1
-          break
-        }
-        case 'set_clip_fades': {
-          const exists = store.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
-          if (exists) {
-            store.updateClip(op.clipId, {
-              ...(op.fadeIn !== undefined ? { fadeIn: op.fadeIn } : {}),
-              ...(op.fadeOut !== undefined ? { fadeOut: op.fadeOut } : {}),
-            })
-            applied += 1
-          } else {
-            failed += 1
-          }
-          break
-        }
-        case 'set_clip_transform': {
-          const clip = store.tracks.flatMap((trk) => trk.clips).find((c) => c.id === op.clipId)
-          if (clip) {
-            const current = clip.transform ?? { x: store.sequence.width / 2, y: store.sequence.height / 2, scaleX: 100, scaleY: 100, rotation: 0 }
-            store.updateClip(op.clipId, {
-              transform: {
-                x: op.x ?? current.x,
-                y: op.y ?? current.y,
-                scaleX: op.scaleX ?? current.scaleX,
-                scaleY: op.scaleY ?? current.scaleY,
-                rotation: op.rotation ?? current.rotation,
-              },
-            })
-            applied += 1
-          } else {
-            failed += 1
-          }
-          break
-        }
-        case 'set_clip_blend': {
-          const exists = store.tracks.some((trk) => trk.clips.some((c) => c.id === op.clipId))
-          if (exists) {
-            store.updateClip(op.clipId, { blendMode: op.blendMode })
-            applied += 1
-          } else {
-            failed += 1
-          }
-          break
-        }
-        case 'duplicate_clip': {
-          const newId = store.duplicateClip(op.clipId)
-          if (newId) applied += 1
-          else failed += 1
-          break
-        }
-        case 'pack_clips': {
-          store.ripplePackTrack(op.trackId)
-          applied += 1
-          break
-        }
-        case 'set_sequence': {
-          store.setSequence({ width: op.width, height: op.height, frameRate: op.frameRate })
-          applied += 1
-          break
-        }
-        case 'add_text_clip': {
-          const id = store.addTextClip({
-            text: op.text,
-            at: op.start,
-            duration: op.duration,
-            presetId: op.presetId ?? 'hormozi-karaoke',
-          })
-          if (id) applied += 1
-          else failed += 1
-          break
-        }
-        case 'generate_subtitles': {
-          const count = store.addSubtitleSequence(
-            op.entries.map((entry) => ({
-              text: entry.text,
-              start: entry.start,
-              duration: entry.duration,
+          case 'add_text_clip': {
+            const id = currentStore.addTextClip({
+              text: op.text,
+              at: op.start,
+              duration: op.duration,
               presetId: op.presetId ?? 'hormozi-karaoke',
-            })),
-          )
-          if (count > 0) applied += 1
-          else failed += 1
-          break
+            })
+            if (id) applied += 1
+            else failed += 1
+            break
+          }
+          case 'generate_subtitles': {
+            const count = currentStore.addSubtitleSequence(
+              op.entries.map((entry) => ({
+                text: entry.text,
+                start: entry.start,
+                duration: entry.duration,
+                presetId: op.presetId ?? 'hormozi-karaoke',
+              })),
+            )
+            if (count > 0) applied += 1
+            else failed += 1
+            break
+          }
         }
+      } catch {
+        failed += 1
       }
-    } catch {
-      failed += 1
     }
-  }
 
-  return { applied, failed }
+    return { applied, failed }
+  })
 }
 
 export function formatOperationLabel(op: AIOperation): string {

@@ -3,10 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   AudioLines,
-  Braces,
   Check,
-  CheckSquare,
-  ChevronDown,
   ChevronRight,
   Clapperboard,
   Copy,
@@ -14,9 +11,10 @@ import {
   MessageSquare,
   Mic2,
   Pencil,
+  Plus,
   RotateCcw,
   Send,
-  Square,
+  Sparkles,
   SquarePen,
 } from 'lucide-react'
 import { IconButton } from './controls'
@@ -24,6 +22,7 @@ import { Button } from '../../../shared/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../shared/ui/card'
 import { Marker, MarkerContent, MarkerIcon } from '../../../shared/ui/marker'
 import { Spinner } from '../../../shared/ui/spinner'
+import { Tooltip } from '../../../shared/ui/tooltip'
 import { ProviderLogo } from '../../../shared/ui/provider-logos'
 import {
   Message,
@@ -34,14 +33,34 @@ import {
   ModelSelector,
   PromptInput,
   PromptInputFooter,
-  PromptInputHeader,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
   Suggestion,
   Suggestions,
 } from '../../../shared/ui/ai-elements'
-import { AssistantThinkingCard, ProposalActionCard, VideoGuideCard } from './AssistantCards'
+import { ProposalActionCard, VideoGuideCard } from './AssistantCards'
+import { MessageView } from '../../ai-chat/components/MessageView'
+import { VirtualizedMessageList } from '../../ai-chat/components/MessageList'
+import { ExportCard } from '../../ai-chat/components/parts/QueuePart'
+import { getVisibleAssistantText } from '../../ai-chat/components/parts/markdown'
+import { startAgentRun } from '../../ai-chat/hooks/useAgentRun'
+import { useStreamBuffer } from '../../ai-chat/hooks/useStreamBuffer'
+import { useAIChatStore } from '../../ai-chat/store/chat.store'
+import { selectActiveRun } from '../../ai-chat/store/selectors'
+import { chatEntryToMessage, messageToChatEntry } from '../../ai-chat/types'
+import {
+  CHAT_MEMORY_WINDOW,
+  deleteThreadFromDb,
+  loadThreadMessagesPage,
+  saveThreadMessagesToDb,
+} from '../../ai-chat/services/chat-history-db'
+import {
+  generateSceneImageAsset,
+  guideToScriptPart,
+  runChatProductionPipeline,
+} from '../../ai-chat/services/chat-production'
+import type { SceneSummary } from '../../ai-chat/events'
 import { AudioGenerationPanel } from './AudioGenerationPanel'
 import { ChatHistoryDrawer } from './ChatHistoryDrawer'
 import { VideoGenerationPanel } from './VideoGenerationPanel'
@@ -57,7 +76,7 @@ import { useEditorStore } from '../editor-store'
 import { usePlayheadStore } from '../playback/playhead-store'
 import { AI_PREFS_EVENT } from '../services/ai-preferences'
 import { readProviderRegistry, supportsTextChatKind, type ProviderRegistry } from '../services/ai-provider-registry'
-import { cancelAIChat, streamAIChat, type AnalysisDepth, type ChatPhase } from '../services/ai-chat'
+import { cancelAIChat, type AnalysisDepth } from '../services/ai-chat'
 import {
   createEmptyThread,
   deriveThreadTitle,
@@ -66,7 +85,7 @@ import {
   type ChatEntry,
   type ChatThread,
 } from '../services/ai-chat-threads'
-import { applyAIOperations, extractAIProposal, extractAIVideoGuide } from '../services/ai-operations'
+import { applyAIOperations, extractAIProposal, extractAIVideoGuide, parseToolCallProposal } from '../services/ai-operations'
 import { toast } from '../../../shared/ui/toast-service'
 import { t } from '../../../shared/i18n/locale'
 import { TranscriptReview } from './TranscriptReview'
@@ -83,120 +102,12 @@ type Props = {
   onModeChange?: (mode: AssistantMode) => void
 }
 type Mode = AssistantMode
-const HISTORY_LIMIT = 40
+const HISTORY_LIMIT = CHAT_MEMORY_WINDOW
 const modelKey = (projectId?: string, projectName?: string) => {
   if (projectId) return `sparta-ai-chat-model:id:${projectId}`
   return `sparta-ai-chat-model:${encodeURIComponent(projectName || 'default')}`
 }
-function getVisibleAssistantText(content: string, hasStructuredPayload: boolean) {
-  if (!hasStructuredPayload) return content
-  return content
-    .replace(/```(?:json)?\s*[\s\S]*?\s*```/gi, '')
-    // Remove orphaned headings like "5️⃣ Bloque JSON actualizado" or "### Propuesta JSON"
-    .replace(/^\s*(?:#{1,4}\s*|\*{1,2})?(?:\d+[.)]?\s*|[\u0030-\u0039]\uFE0F?\u20E3\s*)?(?:bloque\s+json|json\s+(?:actualizado|de\s+propuesta|final)|propuesta\s+json)[^\n]*$/gim, '')
-    // Collapse consecutive horizontal rules left behind after stripping JSON
-    .replace(/(?:^\s*---+\s*$\n?){2,}/gm, '---\n')
-    .replace(/(?:^\s*---+\s*$\n?)+$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-function renderAssistantText(content: string, hasStructuredPayload: boolean) {
-  const lines = getVisibleAssistantText(content, hasStructuredPayload).split(/\r?\n/)
-  const blocks: { type: 'paragraph' | 'heading' | 'list' | 'checklist' | 'code' | 'quote' | 'table' | 'hr'; text: string; level?: number; rows?: string[][]; checks?: { checked: boolean; text: string }[] }[] = []
-  let paragraph: string[] = []
-  let list: string[] = []
-  let checks: { checked: boolean; text: string }[] = []
-  let code: string[] | null = null
-  const flushParagraph = () => {
-    if (paragraph.length) blocks.push({ type: 'paragraph', text: paragraph.join(' ') })
-    paragraph = []
-  }
-  const flushList = () => {
-    if (list.length) blocks.push({ type: 'list', text: list.join('\n') })
-    list = []
-  }
-  const flushChecks = () => {
-    if (checks.length) blocks.push({ type: 'checklist', text: '', checks })
-    checks = []
-  }
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex]
-    if (/^\s*```/.test(line)) {
-      flushParagraph(); flushList(); flushChecks()
-      if (code) { blocks.push({ type: 'code', text: code.join('\n') }); code = null }
-      else code = []
-      continue
-    }
-    if (code) { code.push(line); continue }
-    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-      flushParagraph(); flushList(); flushChecks()
-      blocks.push({ type: 'hr', text: '' })
-      continue
-    }
-    if (line.includes('|') && /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[lineIndex + 1] ?? '')) {
-      flushParagraph(); flushList(); flushChecks()
-      const cells = (row: string) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
-      const rows = [cells(line)]
-      lineIndex += 2
-      while (lineIndex < lines.length && lines[lineIndex].includes('|') && lines[lineIndex].trim()) {
-        rows.push(cells(lines[lineIndex]))
-        lineIndex += 1
-      }
-      lineIndex -= 1
-      blocks.push({ type: 'table', text: '', rows })
-      continue
-    }
-    const heading = line.match(/^\s{0,3}(#{1,3})\s+(.+)$/)
-    if (heading) { flushParagraph(); flushList(); flushChecks(); blocks.push({ type: 'heading', text: heading[2], level: heading[1].length }); continue }
-    const quote = line.match(/^\s*>\s?(.*)$/)
-    if (quote) { flushParagraph(); flushList(); flushChecks(); blocks.push({ type: 'quote', text: quote[1] }); continue }
-    const checkItem = line.match(/^\s*(?:[-*•]\s+)?\[([ xX]?)\]\s+(.+)$/)
-    if (checkItem) {
-      flushParagraph(); flushList()
-      checks.push({ checked: checkItem[1].toLowerCase() === 'x', text: checkItem[2] })
-      continue
-    }
-    const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/)
-    if (item) { flushParagraph(); flushChecks(); list.push(item[1]); continue }
-    if (!line.trim()) { flushParagraph(); flushList(); flushChecks(); continue }
-    flushList(); flushChecks()
-    paragraph.push(line.trim())
-  }
-  flushParagraph(); flushList(); flushChecks()
-  if (code?.length && !hasStructuredPayload) blocks.push({ type: 'code', text: code.join('\n') })
-  return blocks.map((block, index) => {
-    if (block.type === 'hr') return <hr className="my-2.5 border-0 border-t border-border/60" key={index} />
-    if (block.type === 'heading') return <strong className={`assistant-markdown-heading level-${block.level}`} key={index}>{renderInline(block.text)}</strong>
-    if (block.type === 'checklist') return (
-      <ul className="my-1.5 list-none space-y-1 pl-0" key={index}>
-        {block.checks?.map((item, itemIndex) => (
-          <li key={itemIndex} className="flex items-start gap-1.5 text-[11px] leading-snug">
-            {item.checked ? <CheckSquare size={13} className="mt-0.5 shrink-0 text-emerald-400" /> : <Square size={13} className="mt-0.5 shrink-0 text-muted-foreground/75" />}
-            <span>{renderInline(item.text)}</span>
-          </li>
-        ))}
-      </ul>
-    )
-    if (block.type === 'list') return <ul key={index}>{block.text.split('\n').map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>)}</ul>
-    if (block.type === 'quote') return <blockquote key={index}>{renderInline(block.text)}</blockquote>
-    if (block.type === 'table') return <div className="assistant-table-scroller" key={index}><table><thead><tr>{block.rows?.[0]?.map((cell, cellIndex) => <th key={cellIndex}>{renderInline(cell)}</th>)}</tr></thead><tbody>{block.rows?.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{block.rows?.[0]?.map((_, cellIndex) => <td key={cellIndex}>{renderInline(row[cellIndex] ?? '')}</td>)}</tr>)}</tbody></table></div>
-    if (block.type === 'code') return <details className="assistant-code-details" key={index}>
-      <summary><span><Braces size={13} /> {t('Ver detalles técnicos', 'View technical details')} <span className="assistant-code-language">{/^\s*(?:\{|\[)/.test(block.text) ? 'JSON' : 'CODE'}</span></span><ChevronDown size={13} /></summary>
-      <pre><code>{block.text}</code></pre>
-    </details>
-    return <p key={index}>{renderInline(block.text)}</p>
-  })
-}
-function renderInline(text: string) {
-  return text.split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g).filter(Boolean).map((part, index) => {
-    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/)
-    if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>
-    if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>
-    if (part.startsWith('`') && part.endsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>
-    if (part.startsWith('*') && part.endsWith('*')) return <em key={index}>{part.slice(1, -1)}</em>
-    return part
-  })
-}
+const HANDLED_TOOL_NAMES: ReadonlySet<string> = new Set(['propose_timeline_edits'])
 
 function getAssignedModel(registry: ProviderRegistry, key: string) {
   const [profileId, ...modelParts] = key.split('::')
@@ -269,12 +180,35 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingDraft, setEditingDraft] = useState('')
-  const [streamPhase, setStreamPhase] = useState<ChatPhase>('readingContext')
-  const [streamPhaseDetail, setStreamPhaseDetail] = useState<string | undefined>(undefined)
-  const [streamReasoning, setStreamReasoning] = useState('')
-  const [streamText, setStreamText] = useState('')
+  const [quickFormat, setQuickFormat] = useState<'9:16' | '16:9' | '1:1'>('9:16')
+  const [quickDuration, setQuickDuration] = useState<'15s' | '30s' | '60s'>('30s')
+  const [hasOlderMessages, setHasOlderMessages] = useState(false)
+  const [oldestSeq, setOldestSeq] = useState(0)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const activeRun = useAIChatStore(selectActiveRun)
+  const activeExport = useAIChatStore((state) => state.activeExport)
+  const cancelActiveExport = useAIChatStore((state) => state.cancelActiveExport)
+  const streamingMessage = useAIChatStore((state) =>
+    state.activeRun ? state.messagesById[state.activeRun.messageId] : undefined,
+  )
+  useEffect(() => {
+    const key = projectId ?? projectName
+    useAIChatStore.getState().resetForProject(key)
+    return () => {
+      useAIChatStore.getState().resetForProject('')
+    }
+  }, [projectId, projectName])
   const activeRequestIdRef = useRef<string | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const textStreamBuf = useStreamBuffer((chunk) => {
+    const runId = activeRequestIdRef.current
+    if (runId) useAIChatStore.getState().dispatchAgentEvent({ type: 'text_delta', run_id: runId, text: chunk })
+  })
+  const reasoningStreamBuf = useStreamBuffer((chunk) => {
+    const runId = activeRequestIdRef.current
+    if (runId) useAIChatStore.getState().dispatchAgentEvent({ type: 'reasoning_delta', run_id: runId, text: chunk })
+  })
   const silenceSuggestions = useEditorStore((state) => state.silenceSuggestions)
   const setSilenceSuggestions = useEditorStore((state) => state.setSilenceSuggestions)
 
@@ -441,6 +375,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         )
       : [{ id: targetId, title: deriveThreadTitle(bounded, t('Nuevo chat', 'New chat')), createdAt: now, updatedAt: now, messages: bounded }, ...threads]
     commitThreads(updated)
+    void saveThreadMessagesToDb(projectId ?? projectName, targetId, bounded)
   }
 
   const savedThreads = useMemo(
@@ -481,6 +416,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
 
   const deleteThread = (threadId: string) => {
     if (requesting) return
+    void deleteThreadFromDb(threadId)
     const remaining = threads.filter((item) => item.id !== threadId)
     const remainingSaved = remaining.filter((item) => item.messages.length > 0)
     setError('')
@@ -510,20 +446,62 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     }
   }
 
+  useEffect(() => {
+    const threadId = activeThread?.id
+    if (!threadId) return
+    let cancelled = false
+    void loadThreadMessagesPage(threadId, { limit: CHAT_MEMORY_WINDOW }).then((page) => {
+      if (cancelled) return
+      setHasOlderMessages(page.hasMore)
+      setOldestSeq(page.oldestSeq)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [activeThread?.id])
+
+  const loadOlderMessages = async () => {
+    const threadId = activeThread?.id
+    if (!threadId || loadingOlder || !hasOlderMessages) return
+    setLoadingOlder(true)
+    try {
+      const page = await loadThreadMessagesPage(threadId, {
+        beforeSeq: oldestSeq,
+        limit: CHAT_MEMORY_WINDOW,
+      })
+      if (page.messages.length > 0) {
+        setThreads((prev) =>
+          prev.map((item) => {
+            if (item.id !== threadId) return item
+            const existingIds = new Set(item.messages.map((m) => m.id))
+            const freshOlder = page.messages.filter((m) => !existingIds.has(m.id))
+            if (freshOlder.length === 0) return item
+            return { ...item, messages: [...freshOlder, ...item.messages] }
+          }),
+        )
+      }
+      setHasOlderMessages(page.hasMore)
+      setOldestSeq(page.oldestSeq)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
   const runChatRequest = async (history: ChatEntry[]) => {
     if (!selected) return
-    const requestId = `chat-${crypto.randomUUID()}`
+    const runId = `run-${crypto.randomUUID()}`
+    const assistantMsgId = crypto.randomUUID()
     const controller = new AbortController()
-    activeRequestIdRef.current = requestId
+    activeRequestIdRef.current = runId
     abortControllerRef.current = controller
-    setStreamPhase('readingContext')
-    setStreamPhaseDetail(undefined)
-    setStreamReasoning('')
-    setStreamText('')
+    const store = useAIChatStore.getState()
+    textStreamBuf.reset()
+    reasoningStreamBuf.reset()
+    store.startRun(runId, assistantMsgId)
     setRequesting(true)
     try {
-      const answer = await streamAIChat({
-        requestId,
+      const answer = await startAgentRun({
+        runId,
         profile: selected.profile,
         modelId: selected.model.id,
         messages: history.map(({ role, content }) => ({ role, content })),
@@ -532,19 +510,54 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         depth,
         signal: controller.signal,
         onEvent: (event) => {
-          if (event.type === 'phase') {
-            setStreamPhase(event.phase)
-            setStreamPhaseDetail(event.detail ?? undefined)
-          } else if (event.type === 'reasoning') {
-            setStreamReasoning((prev) => prev + event.text)
-          } else if (event.type === 'text') {
-            setStreamText((prev) => prev + event.delta)
+          if (event.type === 'text_delta') {
+            reasoningStreamBuf.flushNow()
+            textStreamBuf.push(event.text)
+            return
           }
+          if (event.type === 'reasoning_delta') {
+            textStreamBuf.flushNow()
+            reasoningStreamBuf.push(event.text)
+            return
+          }
+          reasoningStreamBuf.flushNow()
+          textStreamBuf.flushNow()
+          useAIChatStore.getState().dispatchAgentEvent(event)
         },
       })
-      const assistantMessage: ChatEntry = { id: crypto.randomUUID(), role: 'assistant', content: answer }
+      reasoningStreamBuf.flushNow()
+      textStreamBuf.flushNow()
+      const finishedModel = useAIChatStore.getState().messagesById[assistantMsgId]
+      const elapsedSeconds = finishedModel?.elapsedSeconds
+      const baseAssistant: ChatEntry = finishedModel
+        ? {
+            ...messageToChatEntry({ ...finishedModel, streaming: false }),
+            content: messageToChatEntry(finishedModel).content || answer,
+          }
+        : {
+            id: assistantMsgId,
+            role: 'assistant',
+            content: answer,
+            parts: [{ id: `${assistantMsgId}:text`, type: 'text', text: answer }],
+            ...(elapsedSeconds !== undefined ? { elapsedSeconds } : {}),
+          }
+      const detectedProposal =
+        parseToolCallProposal(baseAssistant.toolCalls) ?? extractAIProposal(baseAssistant.content)
+      const detectedGuide = detectedProposal?.guide ?? extractAIVideoGuide(baseAssistant.content)
+      const existingParts = baseAssistant.parts ?? []
+      const assistantMessage: ChatEntry =
+        detectedGuide &&
+        (detectedGuide.scenes?.length ?? 0) > 0 &&
+        !existingParts.some((p) => p.type === 'script')
+          ? {
+              ...baseAssistant,
+              parts: [...existingParts, guideToScriptPart(detectedGuide)],
+            }
+          : baseAssistant
       persist([...history, assistantMessage])
     } catch (reason) {
+      reasoningStreamBuf.flushNow()
+      textStreamBuf.flushNow()
       const isCancelled = controller.signal.aborted || (reason instanceof Error && /cancel|abort/i.test(reason.message))
       if (!isCancelled) {
         setError(reason instanceof Error ? reason.message : String(reason))
@@ -552,9 +565,8 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     } finally {
       activeRequestIdRef.current = null
       abortControllerRef.current = null
+      useAIChatStore.getState().finishActiveRun()
       setRequesting(false)
-      setStreamReasoning('')
-      setStreamText('')
     }
   }
 
@@ -602,6 +614,88 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     await resendFromUserMessage(lastUserIndex)
   }
 
+  const runProductionInChat = async (scenes: SceneSummary[], objective?: string) => {
+    if (requesting || scenes.length === 0) return
+    const runId = `prod-${crypto.randomUUID()}`
+    const assistantMsgId = crypto.randomUUID()
+    const controller = new AbortController()
+    activeRequestIdRef.current = runId
+    abortControllerRef.current = controller
+    const store = useAIChatStore.getState()
+    store.startRun(runId, assistantMsgId)
+    setRequesting(true)
+    try {
+      const result = await runChatProductionPipeline({
+        runId,
+        scenes,
+        objective,
+        signal: controller.signal,
+        onEvent: (event) => useAIChatStore.getState().dispatchAgentEvent(event),
+      })
+      const finishedModel = useAIChatStore.getState().messagesById[assistantMsgId]
+      if (finishedModel) {
+        const entry = messageToChatEntry({ ...finishedModel, streaming: false })
+        persist([...messages, entry])
+      }
+      if (!controller.signal.aborted) {
+        toast.success(
+          t('Producción completada en el chat', 'Production completed in chat'),
+          { description: `${result.imagesCreated} img · ${result.audioCreated ? 'voz IA' : 'sin voz'} · +${result.clipsAdded} clips` },
+        )
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : String(reason))
+      }
+    } finally {
+      activeRequestIdRef.current = null
+      abortControllerRef.current = null
+      useAIChatStore.getState().finishActiveRun()
+      setRequesting(false)
+    }
+  }
+
+  const regenerateSceneInChat = async (messageId: string, sceneId: string) => {
+    if (requesting) return
+    const targetEntry = messages.find((m) => m.id === messageId)
+    if (!targetEntry?.parts) return
+    const scriptPart = targetEntry.parts.find((p) => p.type === 'script')
+    const scene =
+      scriptPart?.type === 'script'
+        ? scriptPart.scenes.find((s) => s.scene_id === sceneId)
+        : undefined
+    const fallbackScene: SceneSummary = scene ?? {
+      scene_id: sceneId,
+      index: 0,
+      title: sceneId,
+      duration_ms: 3500,
+      visual_prompt: sceneId,
+      narration: '',
+    }
+    const toastId = toast.loading(t(`Regenerando ${fallbackScene.title}…`, `Regenerating ${fallbackScene.title}…`))
+    try {
+      const { item, mediaItem } = await generateSceneImageAsset({ scene: fallbackScene })
+      useEditorStore.getState().addAssets([mediaItem])
+      const updatedMessages = messages.map((entry) => {
+        if (entry.id !== messageId || !entry.parts) return entry
+        return {
+          ...entry,
+          parts: entry.parts.map((part) => {
+            if (part.type !== 'image_batch') return part
+            return {
+              ...part,
+              items: part.items.map((existing) => (existing.sceneId === sceneId ? item : existing)),
+            }
+          }),
+        }
+      })
+      persist(updatedMessages)
+      toast.success(t('Escena regenerada', 'Scene regenerated'), { id: toastId })
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : t('No se pudo regenerar la escena', 'Could not regenerate scene'), { id: toastId })
+    }
+  }
+
   const selectModel = (value: string) => {
     setSelectedKey(value)
     try {
@@ -637,6 +731,88 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     },
   ], [])
 
+  const sessionTokens = useMemo(
+    () =>
+      messages.reduce(
+        (acc, msg) => acc + (msg.usage ? msg.usage.inputTokens + msg.usage.outputTokens : 0),
+        0,
+      ),
+    [messages],
+  )
+
+  const slashActions = useMemo(
+    () => [
+      {
+        cmd: '/stickman',
+        label: t('Crear video Stickman 9:16', 'Create 9:16 Stickman video'),
+        run: () =>
+          setDraft(
+            t(
+              'Crea una guía previa y escaleta de escenas para una animación Stickman viral 9:16 de 30 segundos (gancho, conflicto, clímax y CTA).',
+              'Create a pre-video guide and scene breakdown for a viral 30-second 9:16 Stickman animation (hook, conflict, climax, CTA).',
+            ),
+          ),
+      },
+      {
+        cmd: '/subtitulos',
+        label: t('Generar subtítulos Hormozi Karaoke', 'Generate Hormozi Karaoke captions'),
+        run: () =>
+          setDraft(
+            t(
+              'Genera una secuencia de subtítulos dinámicos estilo Hormozi Karaoke sincronizados con el proyecto.',
+              'Generate a dynamic Hormozi Karaoke subtitle sequence synced with the project.',
+            ),
+          ),
+      },
+      {
+        cmd: '/diagnostico',
+        label: t('Auditar ritmo, huecos y audio', 'Audit pacing, gaps & audio'),
+        run: () =>
+          setDraft(
+            t(
+              'Analiza los clips, huecos, ritmo y mezcla de audio actual usando sus IDs reales y propón mejoras aplicables.',
+              'Analyze current clips, gaps, pacing, and audio mix using their real IDs and propose actionable edits.',
+            ),
+          ),
+      },
+      {
+        cmd: '/video',
+        label: t('Abrir estudio de Video IA', 'Open AI Video Studio'),
+        run: () => {
+          setDraft('')
+          setMode('video')
+        },
+      },
+      {
+        cmd: '/audio',
+        label: t('Abrir estudio de Voz y Audio IA', 'Open AI Voice & Audio Studio'),
+        run: () => {
+          setDraft('')
+          setMode('audio')
+        },
+      },
+    ],
+    [],
+  )
+
+  const matchingSlashActions = useMemo(() => {
+    if (!draft.startsWith('/') || draft.includes(' ')) return []
+    const q = draft.toLowerCase()
+    return slashActions.filter((item) => item.cmd.startsWith(q))
+  }, [draft, slashActions])
+
+  const insertSelectedClipMention = () => {
+    const state = useEditorStore.getState()
+    const clip = state.tracks.flatMap((trk) => trk.clips).find((c) => c.id === state.selectedClipId)
+    if (!clip) {
+      toast.info(t('Selecciona un clip en la línea de tiempo primero', 'Select a clip on the timeline first'))
+      return
+    }
+    const token = `@clip[${clip.id}:${clip.title}] `
+    setDraft((prev) => (prev ? `${prev.trimEnd()} ${token}` : token))
+    setContextMenuOpen(false)
+  }
+
   return <aside className={`assistant-panel relative ${open ? '' : 'hidden'}`}>
     {historyOpen && (
       <ChatHistoryDrawer
@@ -659,7 +835,10 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       </IconButton>
       <div className="assistant-heading-copy">
         <strong className="truncate">{activeThread?.title || 'Sparta AI'}</strong>
-        <span>{selected ? `${selected.profile.name} · ${selected.model.name}` : t('Conecta un modelo de texto', 'Connect a text model')}</span>
+        <span>
+          {selected ? `${selected.profile.name} · ${selected.model.name}` : t('Conecta un modelo de texto', 'Connect a text model')}
+          {sessionTokens > 0 ? ` · ${sessionTokens.toLocaleString()} tok` : ''}
+        </span>
       </div>
       <IconButton
         label={
@@ -722,12 +901,49 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 </CardDescription>
               </div>
             </CardHeader>
-            <CardContent className="pb-3 pt-1">
+            <CardContent className="space-y-2 pb-3 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('Formato y duración rápidos', 'Quick format & duration')}>
+                {(['9:16', '16:9', '1:1'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    aria-pressed={quickFormat === fmt}
+                    onClick={() => setQuickFormat(fmt)}
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] transition-colors cursor-pointer ${
+                      quickFormat === fmt
+                        ? 'border-primary/50 bg-primary/15 text-primary font-semibold'
+                        : 'border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {fmt}
+                  </button>
+                ))}
+                <span className="mx-0.5 text-border">·</span>
+                {(['15s', '30s', '60s'] as const).map((dur) => (
+                  <button
+                    key={dur}
+                    type="button"
+                    aria-pressed={quickDuration === dur}
+                    onClick={() => setQuickDuration(dur)}
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] transition-colors cursor-pointer ${
+                      quickDuration === dur
+                        ? 'border-primary/50 bg-primary/15 text-primary font-semibold'
+                        : 'border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {dur}
+                  </button>
+                ))}
+              </div>
               <Suggestions>
                 {promptSuggestions.map((item, idx) => {
                   const Icon = item.icon
                   return (
-                    <Suggestion key={idx} icon={<Icon size={13} />} onClick={() => setDraft(item.text)}>
+                    <Suggestion
+                      key={idx}
+                      icon={<Icon size={13} />}
+                      onClick={() => setDraft(`${item.text} (${quickFormat}, ${quickDuration})`)}
+                    >
                       {item.label}
                     </Suggestion>
                   )
@@ -736,8 +952,31 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             </CardContent>
           </Card>
         </div>}
-        {messages.map((message, messageIndex) => {
-          const proposal = message.role === 'assistant' ? extractAIProposal(message.content) : null
+        {hasOlderMessages && (
+          <div className="mb-2 flex justify-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={loadingOlder}
+              onClick={() => void loadOlderMessages()}
+              className="h-6 rounded-full px-3 text-[10px]"
+            >
+              {loadingOlder
+                ? t('Cargando historial…', 'Loading history…')
+                : t('Cargar mensajes anteriores', 'Load older messages')}
+            </Button>
+          </div>
+        )}
+        {messages.length > 0 && (
+          <VirtualizedMessageList
+            items={messages}
+            scrollElementRef={feedRef}
+            renderItem={(message, messageIndex) => {
+          const proposal =
+            message.role === 'assistant'
+              ? (parseToolCallProposal(message.toolCalls) ?? extractAIProposal(message.content))
+              : null
           const standaloneGuide = message.role === 'assistant' && !proposal ? extractAIVideoGuide(message.content) : null
           const guide = proposal?.guide ?? standaloneGuide
           const hasStructuredPayload = Boolean(proposal || guide)
@@ -795,7 +1034,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                   ) : (
                     <>
                       <MessageContent from="user" className="max-w-full">
-                        <div className="assistant-markdown">{renderAssistantText(message.content, false)}</div>
+                        <MessageView message={chatEntryToMessage(message)} />
                       </MessageContent>
                       <MessageActions className="mt-1 justify-end">
                         <MessageAction
@@ -840,9 +1079,24 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 </MessageAvatar>
               )}
               <MessageContent from={message.role}>
-                {visibleText.length > 0 && (
-                  <div className="assistant-markdown">{renderAssistantText(message.content, hasStructuredPayload)}</div>
-                )}
+                <MessageView
+                  message={chatEntryToMessage(message)}
+                  context={{
+                    hasStructuredPayload,
+                    handledToolNames: proposal ? HANDLED_TOOL_NAMES : undefined,
+                    onRetry: isLatestAssistant ? () => void regenerateLast() : undefined,
+                    onApproveScript: (_scriptId, approvedScenes) => {
+                      void runProductionInChat(approvedScenes, guide?.objective)
+                    },
+                    onRegenerateScene: (sceneId) => {
+                      void regenerateSceneInChat(message.id, sceneId)
+                    },
+                    onUndoCheckpoint: () => {
+                      useEditorStore.getState().undo()
+                      toast.info(t('Cambios de timeline deshechos', 'Timeline changes undone'))
+                    },
+                  }}
+                />
                 {guide && (
                   <VideoGuideCard
                     guide={guide}
@@ -858,6 +1112,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 {proposal && (
                   <ProposalActionCard
                     proposal={proposal}
+                    onUndo={() => useEditorStore.getState().undo()}
                     onApply={(item) => {
                       const result = applyAIOperations(item.operations)
                       if (result.applied > 0) {
@@ -890,21 +1145,42 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                         <span>{t('Reintentar', 'Retry')}</span>
                       </MessageAction>
                     )}
+                    {message.usage && (message.usage.inputTokens > 0 || message.usage.outputTokens > 0) && (
+                      <span className="ml-auto font-mono text-[9.5px] text-muted-foreground/80">
+                        {message.usage.inputTokens + message.usage.outputTokens} tok
+                        {message.elapsedSeconds ? ` · ${message.elapsedSeconds.toFixed(1)}s` : ''}
+                      </span>
+                    )}
                   </MessageActions>
                 )}
               </MessageContent>
             </Message>
           )
-        })}
-        {requesting && (
-          <AssistantThinkingCard
-            mode={mode === 'create' ? 'create' : 'edit'}
-            phase={streamPhase}
-            phaseDetail={streamPhaseDetail}
-            reasoning={streamReasoning}
-            streamingText={streamText}
-            onStop={stopCurrentRequest}
+        }}
           />
+        )}
+        {requesting && activeRun && streamingMessage && (
+          <Message from="assistant" data-message-id={streamingMessage.id}>
+            <MessageAvatar>
+              <IconNleAssistant size={12} />
+            </MessageAvatar>
+            <MessageContent from="assistant">
+              <MessageView
+                message={streamingMessage}
+                context={{
+                  onStop: stopCurrentRequest,
+                }}
+              />
+            </MessageContent>
+          </Message>
+        )}
+        {activeExport && (
+          <div className="mb-2">
+            <ExportCard
+              part={activeExport}
+              onCancel={cancelActiveExport ? () => cancelActiveExport() : undefined}
+            />
+          </div>
         )}
         {error && <p className="assistant-chat-error" role="alert">{error}</p>}
       </>}
@@ -914,93 +1190,176 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       <PromptInput
         onSubmit={(event) => {
           event.preventDefault()
+          setContextMenuOpen(false)
           void send()
         }}
       >
-        <PromptInputHeader>
-          <ModelSelector
-            value={selectedKeyValue}
-            onValueChange={selectModel}
-            options={options.map(({ key, profile, model }) => ({
-              value: key,
-              label: `${profile.name} · ${model.name}`,
-              icon: <ProviderLogo kind={profile.kind} size={13} />,
-            }))}
-            placeholder={t('Seleccionar modelo', 'Select a model')}
-            ariaLabel={t('Modelo de texto', 'Text model')}
-            className="flex-1"
-          />
-          <ModelSelector
-            value={depth}
-            onValueChange={(value) => selectDepth(value as AnalysisDepth)}
-            options={[
-              { value: 'concise', label: t('Breve', 'Concise') },
-              { value: 'balanced', label: t('Equilibrada', 'Balanced') },
-              { value: 'deep', label: t('Profunda', 'Deep') },
-            ]}
-            placeholder={t('Profundidad', 'Depth')}
-            ariaLabel={t('Profundidad de análisis', 'Analysis depth')}
-            showIcon={false}
-            className="w-[104px] shrink-0"
-          />
-        </PromptInputHeader>
+        {matchingSlashActions.length > 0 && (
+          <div className="absolute bottom-full left-0 right-0 z-30 mb-1.5 overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-xl">
+            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('Acciones rápidas', 'Quick actions')}
+            </div>
+            {matchingSlashActions.map((item) => (
+              <button
+                key={item.cmd}
+                type="button"
+                onClick={item.run}
+                className="group flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Sparkles size={13} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+                  <span className="font-mono font-medium text-foreground">{item.cmd}</span>
+                </span>
+                <span className="truncate text-[11px] text-muted-foreground">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {contextMenuOpen && (
+          <div className="absolute bottom-full left-0 z-30 mb-1.5 min-w-[244px] overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-xl">
+            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('Añadir contexto', 'Add context')}
+            </div>
+            <button
+              type="button"
+              onClick={insertSelectedClipMention}
+              className="group flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
+            >
+              <Sparkles size={14} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+              <span className="flex-1">{t('Mencionar clip seleccionado', 'Mention selected clip')}</span>
+              <span className="font-mono text-[10px] text-muted-foreground">@</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenuOpen(false)
+                setMode('video')
+              }}
+              className="group flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
+            >
+              <Clapperboard size={14} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+              <span>{t('Estudio de Video IA', 'AI Video Studio')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenuOpen(false)
+                setMode('audio')
+              }}
+              className="group flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
+            >
+              <Mic2 size={14} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+              <span>{t('Estudio de Voz y Audio IA', 'AI Voice & Audio Studio')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenuOpen(false)
+                setTranscriptOpen(true)
+              }}
+              className="group flex w-full items-center justify-between gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <AudioLines size={14} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+                <span>{t('Transcripción local', 'Local transcript')}</span>
+              </span>
+              {transcript.length > 0 && (
+                <span className="rounded-full bg-secondary px-1.5 text-[10px] font-medium text-muted-foreground">
+                  {transcript.length}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
         <PromptInputTextarea
           aria-label={t('Mensaje para Sparta AI', 'Message for Sparta AI')}
-          placeholder={mode === 'create' ? t('Describe el video que quieres planear…', 'Describe the video you want to plan…') : t('Pregunta sobre este proyecto…', 'Ask about this project…')}
+          placeholder={
+            mode === 'create'
+              ? t('Describe tu video, @ para contexto, / para acciones', 'Describe your video, @ to mention, / for actions')
+              : t('Pregunta lo que sea, @ para contexto, / para acciones', 'Ask anything, @ to mention, / for actions')
+          }
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            if (contextMenuOpen) setContextMenuOpen(false)
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (event.key === 'Escape') {
+              setContextMenuOpen(false)
+            } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault()
-              void send()
+              if (matchingSlashActions.length > 0) {
+                matchingSlashActions[0].run()
+              } else {
+                void send()
+              }
             }
           }}
         />
         <PromptInputFooter>
-          <PromptInputTools>
-            <Button
-              type="button"
+          <PromptInputTools className="min-w-0 flex-1 gap-0.5">
+            <Tooltip content={t('Añadir contexto', 'Add Context')} side="top">
+              <button
+                type="button"
+                onClick={() => setContextMenuOpen((prev) => !prev)}
+                aria-label={t('Añadir contexto', 'Add Context')}
+                className={`inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground cursor-pointer ${
+                  contextMenuOpen ? 'bg-secondary text-foreground' : ''
+                }`}
+              >
+                <Plus size={15} />
+              </button>
+            </Tooltip>
+            <ModelSelector
               variant="ghost"
-              size="xs"
-              onClick={() => setMode('video')}
-              title={t('Estudio de Video IA (multi-escena)', 'AI Video Studio (multi-scene)')}
-              className="h-6 gap-1 rounded-md px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-            >
-              <Clapperboard size={12} />
-              <span>{t('Video', 'Video')}</span>
-            </Button>
-            <Button
-              type="button"
+              value={selectedKeyValue}
+              onValueChange={selectModel}
+              options={options.map(({ key, profile, model }) => ({
+                value: key,
+                label: model.name,
+                icon: <ProviderLogo kind={profile.kind} size={13} />,
+              }))}
+              placeholder={t('Modelo', 'Model')}
+              ariaLabel={t('Modelo de texto', 'Text model')}
+              className="max-w-[165px]"
+            />
+            <ModelSelector
               variant="ghost"
-              size="xs"
-              onClick={() => setMode('audio')}
-              title={t('Estudio de Voz y Audio IA', 'AI Voice & Audio Studio')}
-              className="h-6 gap-1 rounded-md px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-            >
-              <Mic2 size={12} />
-              <span>{t('Audio', 'Audio')}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => setTranscriptOpen(true)}
-              title={t('Transcripción y limpieza local', 'Local transcript & cleanup')}
-              className="h-6 gap-1 rounded-md px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-            >
-              <AudioLines size={12} />
-              <span>{t('Transcribir', 'Transcript')}</span>
-              {transcript.length > 0 && (
-                <span className="rounded-full bg-primary/15 px-1 text-[8.5px] font-semibold text-primary">{transcript.length}</span>
-              )}
-            </Button>
+              value={depth}
+              onValueChange={(value) => selectDepth(value as AnalysisDepth)}
+              options={[
+                { value: 'concise', label: t('Breve', 'Concise') },
+                { value: 'balanced', label: t('Media', 'Medium') },
+                { value: 'deep', label: t('Profunda', 'Deep') },
+              ]}
+              placeholder={t('Media', 'Medium')}
+              ariaLabel={t('Profundidad de análisis', 'Analysis depth')}
+              showIcon={false}
+              className="w-[74px] shrink-0 text-muted-foreground"
+            />
           </PromptInputTools>
-          <PromptInputSubmit
-            status={requesting ? 'submitted' : 'ready'}
-            aria-label={t('Enviar mensaje', 'Send message')}
-            title={!selected ? t('Selecciona un modelo de texto', 'Select a text model') : t('Enviar mensaje', 'Send message')}
-            disabled={!draft.trim() || !selected}
-          />
+          <div className="flex shrink-0 items-center gap-1">
+            <Tooltip content={t('Transcripción y voz', 'Transcript & voice')} side="top">
+              <button
+                type="button"
+                onClick={() => setTranscriptOpen(true)}
+                aria-label={t('Transcripción y limpieza local', 'Local transcript & cleanup')}
+                className="relative inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground cursor-pointer"
+              >
+                <Mic2 size={14} />
+                {transcript.length > 0 && (
+                  <span className="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />
+                )}
+              </button>
+            </Tooltip>
+            <PromptInputSubmit
+              status={requesting ? 'streaming' : 'ready'}
+              onStop={stopCurrentRequest}
+              aria-label={t('Enviar mensaje', 'Send message')}
+              title={!selected ? t('Selecciona un modelo de texto', 'Select a text model') : t('Enviar mensaje', 'Send message')}
+              disabled={!draft.trim() || !selected}
+            />
+          </div>
         </PromptInputFooter>
       </PromptInput>
     )}

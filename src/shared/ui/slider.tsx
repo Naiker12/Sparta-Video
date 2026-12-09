@@ -23,10 +23,10 @@ export const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
     }
 
     return (
-      <div className={cn('relative flex w-full touch-none select-none items-center h-5 py-1', className)}>
-        <div className="relative w-full h-1 bg-input rounded-full overflow-hidden border border-white/[0.04]">
+      <div className={cn('group relative flex w-full touch-none select-none items-center h-5 py-1', className)}>
+        <div className="relative w-full h-1.5 bg-secondary rounded-full overflow-hidden border border-border/60">
           <div
-            className="h-full bg-primary rounded-full transition-all"
+            className="h-full bg-primary rounded-full transition-all duration-75"
             style={{ width: `${percent}%` }}
           />
         </div>
@@ -43,7 +43,7 @@ export const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
           {...props}
         />
         <div
-          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-sm ring-1 ring-black/20 pointer-events-none transition-transform"
+          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-primary shadow-sm ring-2 ring-background pointer-events-none transition-transform duration-150 group-hover:scale-115"
           style={{ left: `${percent}%` }}
         />
       </div>

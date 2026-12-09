@@ -121,12 +121,12 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
           </DialogDescription>
 
           {/* Tab Switcher */}
-          <div className="flex items-center gap-1 bg-[#1a1d26] p-1 rounded-xl border border-white/5 text-xs">
+          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs">
             <button
               type="button"
               onClick={() => setTab('script')}
               className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                tab === 'script' ? 'bg-primary text-black font-semibold' : 'text-white/70 hover:text-white'
+                tab === 'script' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t('1. Guion', '1. Script')}
@@ -140,7 +140,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                 setTab('storyboard')
               }}
               className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                tab === 'storyboard' ? 'bg-primary text-black font-semibold' : 'text-white/70 hover:text-white'
+                tab === 'storyboard' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t('2. Escenas & B-Roll', '2. Scenes & B-Roll')} ({activeScenes.length})
@@ -152,7 +152,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
         {tab === 'script' && (
           <div className="space-y-4 my-4 flex-1 overflow-y-auto pr-1">
             <div>
-              <label className="text-xs font-semibold text-white/80 block mb-1.5">
+              <label className="text-xs font-semibold text-foreground/85 block mb-1.5">
                 {t('Pega tu guion (cada párrafo separado por doble espacio será una escena)', 'Paste your script (double linebreaks become scenes)')}
               </label>
               <textarea
@@ -163,28 +163,28 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                   'Ejemplo:\nNadie creía que podíamos terminar este proyecto a tiempo.\n\nPero encontramos la herramienta que cambió nuestra forma de trabajar.\n\nAhora producimos videos en minutos.',
                   'Example:\nNobody believed we could finish this project on time.\n\nUntil we discovered the tool that changed our entire workflow.\n\nNow we produce videos in minutes.',
                 )}
-                className="w-full rounded-xl border border-white/10 bg-[#171922] p-3 text-xs text-white placeholder:text-white/30 outline-none focus:border-primary/50 resize-none font-sans leading-relaxed"
+                className="w-full rounded-xl border border-border bg-secondary/50 p-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/60 resize-none font-sans leading-relaxed"
               />
             </div>
 
             {/* Controls Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Pacing */}
-              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 space-y-2">
+              <div className="p-3 rounded-xl bg-secondary/40 border border-border/70 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-white block">
+                  <span className="text-xs font-semibold text-foreground block">
                     {t('Ritmo de locución', 'Narration pacing')}
                   </span>
                   <Clock size={13} className="text-primary" />
                 </div>
-                <div className="flex items-center gap-1 bg-[#14161f] p-1 rounded-lg border border-white/10">
+                <div className="flex items-center gap-1 bg-muted p-1 rounded-lg border border-border">
                   {(['slow', 'normal', 'fast'] as const).map((mode) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => handleSpeedChange(mode)}
                       className={`flex-1 py-1 text-[11px] rounded font-medium transition-colors cursor-pointer text-center ${
-                        speed === mode ? 'bg-primary text-black font-semibold' : 'text-muted-foreground hover:text-white'
+                        speed === mode ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       {mode === 'slow' ? t('Pausado', 'Slow') : mode === 'normal' ? t('Normal', 'Normal') : t('Rápido', 'Fast')}
@@ -194,9 +194,9 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
               </div>
 
               {/* Subtitle Preset */}
-              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 space-y-2">
+              <div className="p-3 rounded-xl bg-secondary/40 border border-border/70 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-white block">
+                  <span className="text-xs font-semibold text-foreground block">
                     {t('Estilo de subtítulos', 'Subtitle Style')}
                   </span>
                   <Subtitles size={13} className="text-primary" />
@@ -204,7 +204,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                 <select
                   value={presetId}
                   onChange={(e) => setPresetId(e.target.value)}
-                  className="w-full h-8 rounded-lg border border-white/10 bg-[#14161f] px-2 text-xs text-white outline-none focus:border-primary/50"
+                  className="w-full h-8 rounded-lg border border-border bg-muted px-2 text-xs text-foreground outline-none focus:border-primary/60"
                 >
                   <option value="hormozi-karaoke">Hormozi Karaoke (Viral)</option>
                   <option value="pop-pill">Pop Pill (Minimalista)</option>
@@ -254,7 +254,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                     </span>
 
                     {/* Duration Controller */}
-                    <div className="flex items-center gap-1 bg-[#181a24] px-2 py-0.5 rounded-lg border border-white/10 text-[11px] font-mono">
+                    <div className="flex items-center gap-1 bg-secondary px-2 py-0.5 rounded-lg border border-border text-[11px] font-mono">
                       <button
                         type="button"
                         onClick={() => handleAdjustDuration(idx, -0.5)}
@@ -263,7 +263,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                       >
                         <Minus size={11} />
                       </button>
-                      <span className="w-12 text-center text-white">{scene.duration.toFixed(1)}s</span>
+                      <span className="w-12 text-center text-foreground">{scene.duration.toFixed(1)}s</span>
                       <button
                         type="button"
                         onClick={() => handleAdjustDuration(idx, 0.5)}
@@ -280,13 +280,13 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                     rows={2}
                     value={scene.text}
                     onChange={(e) => handleUpdateSceneText(idx, e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#161822] p-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-primary/40 resize-none font-sans"
+                    className="w-full rounded-lg border border-border bg-secondary/50 p-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 resize-none font-sans"
                   />
 
                   {/* Visual Suggestion / Asset picker */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px]">
                     <div className="flex items-center gap-1.5 text-muted-foreground truncate">
-                      <Film size={12} className="text-white/40 shrink-0" />
+                      <Film size={12} className="text-muted-foreground shrink-0" />
                       <span className="truncate">{scene.visualPrompt}</span>
                     </div>
 
@@ -294,7 +294,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
                       <select
                         value={scene.assignedAssetId || ''}
                         onChange={(e) => handleAssignAsset(idx, e.target.value)}
-                        className="h-6 rounded bg-[#161822] border border-white/10 px-2 text-[10px] text-white/90 outline-none"
+                        className="h-6 rounded bg-secondary border border-border px-2 text-[10px] text-foreground outline-none"
                       >
                         <option value="">{t('Asset B-roll automático', 'Auto B-roll asset')}</option>
                         {assets.map((a) => (
@@ -312,7 +312,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
         )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between pt-3 border-t border-white/10">
+        <div className="flex items-center justify-between pt-3 border-t border-border">
           <div className="text-xs text-muted-foreground font-mono">
             {activeScenes.length > 0 && (
               <span>
@@ -325,7 +325,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="px-3.5 py-1.5 rounded-xl border border-white/10 text-xs font-medium text-white/70 hover:bg-white/5 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               {t('Cancelar', 'Cancel')}
             </button>
@@ -333,7 +333,7 @@ export function ScriptToVideoDialog({ open, onOpenChange }: ScriptToVideoDialogP
               type="button"
               disabled={!scriptText.trim() && activeScenes.length === 0}
               onClick={handleGenerate}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary text-black text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer shadow-md shadow-primary/20 disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer shadow-md shadow-primary/20 disabled:opacity-50"
             >
               <Film size={14} />
               <span>{t('Generar en línea de tiempo', 'Generate Timeline')}</span>
