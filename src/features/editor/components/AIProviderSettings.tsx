@@ -112,6 +112,10 @@ const multimodalCatalog: {
   local?: boolean
 }[] = [
   { kind: 'gemini', title: 'Google (Gemini)', subtitle: ['Texto, Nano Banana, voz, música y Veo', 'Text, Nano Banana, voice, music & Veo'], tags: ['text', 'image', 'voice', 'audio', 'video'] },
+  { kind: 'pollinations', title: 'Pollinations (Gratis · FLUX)', subtitle: ['Imágenes gratis sin tarjeta ni API key', 'Free FLUX images, no card or key'], tags: ['image'] },
+  { kind: 'cloudflare', title: 'Cloudflare Workers AI (Gratis)', subtitle: ['FLUX.1 Schnell gratis diario', 'Free daily FLUX.1 Schnell'], tags: ['image'] },
+  { kind: 'huggingface', title: 'Hugging Face (Gratis)', subtitle: ['FLUX.1 Schnell y SDXL con token gratis', 'FLUX.1 Schnell & SDXL free token'], tags: ['image'] },
+  { kind: 'openrouter', title: 'OpenRouter · Multimodal', subtitle: ['Texto e imágenes (Nano Banana / FLUX)', 'Text & images (Nano Banana / FLUX)'], tags: ['text', 'image'] },
   { kind: 'fal', title: 'Fal.ai (Kling · Wan · Luma)', subtitle: ['Video e imágenes en nube', 'Cloud video & image'], tags: ['video', 'image'] },
   { kind: 'runway', title: 'Runway Gen-4', subtitle: ['Video cinematográfico', 'Cinematic video'], tags: ['video'] },
   { kind: 'video_local', title: 'Video Local (Wan / LTX)', subtitle: ['ComfyUI o servidor local', 'ComfyUI or local server'], tags: ['video'], local: true },

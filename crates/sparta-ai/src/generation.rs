@@ -362,6 +362,188 @@ pub async fn generate_image(
         ));
     }
 
+    if request.kind == "pollinations" {
+        let (w, h) = match aspect {
+            "9:16" => (768u32, 1344u32),
+            "16:9" => (1344u32, 768u32),
+            _ => (1024u32, 1024u32),
+        };
+        let mut url = reqwest::Url::parse(&format!("{base}/prompt"))
+            .map_err(|_| AppError::InvalidRequest("La URL base de Pollinations no es válida.".to_string()))?;
+        url.path_segments_mut()
+            .map_err(|_| AppError::InvalidRequest("La URL de Pollinations no admite esta ruta.".to_string()))?
+            .push(&request.prompt);
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| (d.as_millis() % 999_999) as u64)
+            .unwrap_or(42);
+        url.query_pairs_mut()
+            .append_pair("model", &request.model_id)
+            .append_pair("width", &w.to_string())
+            .append_pair("height", &h.to_string())
+            .append_pair("nologo", "true")
+            .append_pair("seed", &seed.to_string());
+        let mut builder = client.get(url);
+        if !api_key.is_empty() {
+            builder = builder.bearer_auth(api_key);
+        }
+        let response = send_request(builder, Some(Duration::from_secs(90)), "Pollinations").await?;
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("image/jpeg")
+            .to_string();
+        if !status.is_success() {
+            let err_text = response.text().await.unwrap_or_default();
+            let err_val = serde_json::from_str::<Value>(&err_text).unwrap_or(Value::String(err_text));
+            return Err(AppError::Provider(provider_error(status, &err_val)));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|_| AppError::Provider("No se pudieron leer los bytes de imagen de Pollinations.".to_string()))?;
+        if bytes.is_empty() {
+            return Err(AppError::Provider("Pollinations devolvió una imagen vacía.".to_string()));
+        }
+        let mime = content_type.split(';').next().unwrap_or("image/jpeg").trim();
+        let ext = if mime.contains("png") { "png" } else { "jpg" };
+        return Ok(GeneratedMediaResult {
+            data_base64: BASE64.encode(&bytes),
+            mime_type: mime.to_string(),
+            extension: ext.to_string(),
+        });
+    }
+
+    if request.kind == "huggingface" {
+        if api_key.is_empty() {
+            return Err(AppError::MissingKey);
+        }
+        let (w, h) = match aspect {
+            "9:16" => (768u32, 1344u32),
+            "16:9" => (1344u32, 768u32),
+            _ => (1024u32, 1024u32),
+        };
+        let endpoint = format!("{base}/{}", request.model_id.trim_start_matches('/'));
+        let payload = json!({
+            "inputs": request.prompt,
+            "parameters": { "width": w, "height": h }
+        });
+        let response = send_request(
+            client
+                .post(endpoint)
+                .bearer_auth(api_key)
+                .header("Accept", "image/png")
+                .json(&payload),
+            Some(Duration::from_secs(120)),
+            "Hugging Face",
+        )
+        .await?;
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("image/png")
+            .to_string();
+        if !status.is_success() {
+            let err_text = response.text().await.unwrap_or_default();
+            let err_val = serde_json::from_str::<Value>(&err_text).unwrap_or(Value::String(err_text));
+            return Err(AppError::Provider(provider_error(status, &err_val)));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|_| AppError::Provider("No se pudo leer la imagen de Hugging Face.".to_string()))?;
+        if bytes.is_empty() {
+            return Err(AppError::Provider("Hugging Face devolvió una imagen vacía.".to_string()));
+        }
+        let mime = content_type.split(';').next().unwrap_or("image/png").trim();
+        let ext = if mime.contains("jpeg") || mime.contains("jpg") { "jpg" } else { "png" };
+        return Ok(GeneratedMediaResult {
+            data_base64: BASE64.encode(&bytes),
+            mime_type: mime.to_string(),
+            extension: ext.to_string(),
+        });
+    }
+
+    if request.kind == "cloudflare" {
+        if api_key.is_empty() {
+            return Err(AppError::MissingKey);
+        }
+        if base.contains("TU_ACCOUNT_ID") {
+            return Err(AppError::InvalidRequest(
+                "Reemplaza TU_ACCOUNT_ID en la URL base por tu Account ID de Cloudflare (o usa la URL de tu Worker).".to_string(),
+            ));
+        }
+        let (w, h) = match aspect {
+            "9:16" => (768u32, 1344u32),
+            "16:9" => (1344u32, 768u32),
+            _ => (1024u32, 1024u32),
+        };
+        let is_flux = request.model_id.to_ascii_lowercase().contains("flux");
+        let endpoint = if base.ends_with("/ai/run") {
+            format!("{base}/{}", request.model_id.trim_start_matches('/'))
+        } else {
+            base.clone()
+        };
+        let payload = if is_flux {
+            json!({ "prompt": request.prompt, "num_steps": 4 })
+        } else {
+            json!({ "prompt": request.prompt, "width": w, "height": h })
+        };
+        let response = send_request(
+            client.post(endpoint).bearer_auth(api_key).json(&payload),
+            Some(Duration::from_secs(90)),
+            "Cloudflare Workers AI",
+        )
+        .await?;
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        if !status.is_success() {
+            let err_text = response.text().await.unwrap_or_default();
+            let err_val = serde_json::from_str::<Value>(&err_text).unwrap_or(Value::String(err_text));
+            return Err(AppError::Provider(provider_error(status, &err_val)));
+        }
+        if content_type.contains("application/json") {
+            let body = response
+                .json::<Value>()
+                .await
+                .map_err(|_| AppError::Provider("Respuesta JSON inválida de Cloudflare Workers AI.".to_string()))?;
+            if let Some(b64) = body
+                .pointer("/result/image")
+                .or_else(|| body.get("image"))
+                .and_then(Value::as_str)
+            {
+                return Ok(GeneratedMediaResult {
+                    data_base64: b64.to_string(),
+                    mime_type: "image/jpeg".to_string(),
+                    extension: "jpg".to_string(),
+                });
+            }
+            return Err(AppError::Provider(
+                "Cloudflare Workers AI no devolvió una imagen en el campo result.image.".to_string(),
+            ));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|_| AppError::Provider("No se pudo leer la imagen de Cloudflare Workers AI.".to_string()))?;
+        let mime = if content_type.is_empty() { "image/png" } else { content_type.split(';').next().unwrap_or("image/png").trim() };
+        let ext = if mime.contains("jpeg") || mime.contains("jpg") { "jpg" } else { "png" };
+        return Ok(GeneratedMediaResult {
+            data_base64: BASE64.encode(&bytes),
+            mime_type: mime.to_string(),
+            extension: ext.to_string(),
+        });
+    }
+
     Err(AppError::InvalidRequest(
         "Este proveedor no admite generación de imágenes.".to_string(),
     ))

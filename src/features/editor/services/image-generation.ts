@@ -97,7 +97,7 @@ export async function generateAIImage(input: {
           },
         ],
         generationConfig: {
-          responseModalities: ['IMAGE'],
+          responseModalities: ['TEXT', 'IMAGE'],
           imageConfig: { aspectRatio },
         },
       }),
@@ -125,6 +125,27 @@ export async function generateAIImage(input: {
       blob: base64ToBlob(inline.data, mimeType),
       mimeType,
       extension: mimeType.includes('jpeg') || mimeType.includes('jpg') ? 'jpg' : 'png',
+    }
+  }
+
+  // 1c. Pollinations (Free FLUX, works in Web & Tauri)
+  if (profile.kind === 'pollinations') {
+    const [w, h] = aspectRatio === '9:16' ? [768, 1344] : aspectRatio === '16:9' ? [1344, 768] : [1024, 1024]
+    const seed = Math.floor(Math.random() * 999_999)
+    const url = `${base}/prompt/${encodeURIComponent(prompt)}?model=${encodeURIComponent(modelId)}&width=${w}&height=${h}&nologo=true&seed=${seed}`
+    const response = await fetch(url, {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      signal: signal ?? AbortSignal.timeout(90_000),
+    })
+    if (!response.ok) {
+      throw new Error(`Pollinations respondió con HTTP ${response.status}.`)
+    }
+    const blob = await response.blob()
+    const mimeType = blob.type || 'image/jpeg'
+    return {
+      blob,
+      mimeType,
+      extension: mimeType.includes('png') ? 'png' : 'jpg',
     }
   }
 

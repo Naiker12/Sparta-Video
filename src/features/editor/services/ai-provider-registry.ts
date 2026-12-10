@@ -18,6 +18,9 @@ export type ProviderKind =
   | 'openrouter'
   | 'mistral'
   | 'elevenlabs'
+  | 'pollinations'
+  | 'cloudflare'
+  | 'huggingface'
 export type ModelCapability = AITask | 'transcription'
 
 export const providerKinds: { id: ProviderKind; name: string; defaultUrl: string; keyRequired: boolean }[] = [
@@ -33,6 +36,9 @@ export const providerKinds: { id: ProviderKind; name: string; defaultUrl: string
   { id: 'groq', name: 'Groq · Texto y voz', defaultUrl: 'https://api.groq.com/openai/v1', keyRequired: true },
   { id: 'mistral', name: 'Mistral AI', defaultUrl: 'https://api.mistral.ai/v1', keyRequired: true },
   { id: 'deepseek', name: 'DeepSeek', defaultUrl: 'https://api.deepseek.com', keyRequired: true },
+  { id: 'pollinations', name: 'Pollinations · Imágenes Gratis (FLUX)', defaultUrl: 'https://image.pollinations.ai', keyRequired: false },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI · FLUX Gratis', defaultUrl: 'https://api.cloudflare.com/client/v4/accounts/TU_ACCOUNT_ID/ai/run', keyRequired: true },
+  { id: 'huggingface', name: 'Hugging Face · FLUX / SDXL Gratis', defaultUrl: 'https://router.huggingface.co/hf-inference/models', keyRequired: true },
   { id: 'compatible', name: 'Compatible con OpenAI', defaultUrl: 'http://localhost:11434/v1', keyRequired: false },
 ]
 
@@ -44,7 +50,7 @@ export const modelSchema = z.object({
 })
 export const profileSchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(['openai', 'anthropic', 'gemini', 'veo', 'fal', 'runway', 'video_local', 'compatible', 'groq', 'deepseek', 'openrouter', 'mistral', 'elevenlabs']),
+  kind: z.enum(['openai', 'anthropic', 'gemini', 'veo', 'fal', 'runway', 'video_local', 'compatible', 'groq', 'deepseek', 'openrouter', 'mistral', 'elevenlabs', 'pollinations', 'cloudflare', 'huggingface']),
   name: z.string().min(1),
   baseUrl: z.string().url(),
   status: z.enum(['pending', 'connected', 'error']),
@@ -80,6 +86,9 @@ export const PROVIDER_ALLOWED_CAPABILITIES: Record<ProviderKind, ModelCapability
   mistral: ['text'],
   deepseek: ['text'],
   openrouter: ['text', 'image', 'video', 'voice', 'audio'],
+  pollinations: ['image'],
+  cloudflare: ['image'],
+  huggingface: ['image'],
   compatible: ['text', 'image', 'video', 'voice', 'audio', 'transcription'],
 }
 
@@ -417,6 +426,18 @@ const CURATED_VIDEO_MODELS: Partial<Record<ProviderKind, AIModel[]>> = {
     { id: 'hunyuan-video', name: 'HunyuanVideo Local', capabilities: ['video'] },
     { id: 'cogvideox', name: 'CogVideoX Local', capabilities: ['video'] },
   ],
+  pollinations: [
+    { id: 'flux', name: 'FLUX (Gratis · Pollinations)', capabilities: ['image'] },
+    { id: 'turbo', name: 'Turbo Rápido (Gratis · Pollinations)', capabilities: ['image'] },
+  ],
+  cloudflare: [
+    { id: '@cf/black-forest-labs/flux-1-schnell', name: 'FLUX.1 Schnell (Cloudflare Gratis)', capabilities: ['image'] },
+    { id: '@cf/stabilityai/stable-diffusion-xl-base-1.0', name: 'SDXL Base 1.0 (Cloudflare Gratis)', capabilities: ['image'] },
+  ],
+  huggingface: [
+    { id: 'black-forest-labs/FLUX.1-schnell', name: 'FLUX.1 Schnell (Hugging Face)', capabilities: ['image'] },
+    { id: 'stabilityai/stable-diffusion-xl-base-1.0', name: 'Stable Diffusion XL (Hugging Face)', capabilities: ['image'] },
+  ],
 }
 
 export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind' | 'baseUrl'>, apiKey: string): Promise<AIModel[]> {
@@ -444,7 +465,7 @@ export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind
       return curated
     }
   }
-  if (profile.kind === 'fal' || profile.kind === 'runway') {
+  if (profile.kind === 'fal' || profile.kind === 'runway' || profile.kind === 'pollinations' || profile.kind === 'cloudflare' || profile.kind === 'huggingface') {
     return CURATED_VIDEO_MODELS[profile.kind] ?? []
   }
   if (profile.kind === 'video_local') {
