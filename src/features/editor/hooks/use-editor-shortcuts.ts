@@ -161,16 +161,29 @@ export function useEditorShortcuts({
           return
         }
       }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        const totalClips = useEditorStore.getState().tracks.reduce((sum, tr) => sum + tr.clips.length, 0)
+        if (totalClips > 0) {
+          event.preventDefault()
+          useEditorStore.getState().selectAllClips()
+        }
+        return
+      }
       if (event.altKey && (event.key === 'Delete' || event.key === 'Backspace')) {
         event.preventDefault()
         handleClearSubtitles()
         return
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        const id = useEditorStore.getState().selectedClipId
-        if (id) {
+        const st = useEditorStore.getState()
+        if (st.selectedClipIds.length > 1) {
           event.preventDefault()
-          deleteClip(id)
+          const count = st.selectedClipIds.length
+          st.deleteSelectedClips()
+          toast.info(t(`${count} clips eliminados`, `${count} clips deleted`))
+        } else if (st.selectedClipId) {
+          event.preventDefault()
+          deleteClip(st.selectedClipId)
         }
       }
       if (

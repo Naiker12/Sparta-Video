@@ -1453,7 +1453,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                       <MessageContent from="user" className="max-w-full">
                         <MessageView message={chatEntryToMessage(message)} />
                       </MessageContent>
-                      <MessageActions className="mt-1 justify-end">
+                      <MessageActions className="mt-1 justify-end gap-0.5">
                         <MessageAction
                           tooltip={t('Editar mensaje', 'Edit message')}
                           disabled={requesting}
@@ -1462,23 +1462,20 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                             setEditingDraft(message.content)
                           }}
                         >
-                          <Pencil size={11} />
-                          <span>{t('Editar', 'Edit')}</span>
+                          <Pencil size={12} />
                         </MessageAction>
                         <MessageAction
                           tooltip={t('Reenviar mensaje', 'Resend message')}
                           disabled={requesting || !selected}
                           onClick={() => void resendFromUserMessage(messageIndex)}
                         >
-                          <RotateCcw size={11} />
-                          <span>{t('Reenviar', 'Resend')}</span>
+                          <RotateCcw size={12} />
                         </MessageAction>
                         <MessageAction
-                          tooltip={t('Copiar mensaje', 'Copy message')}
+                          tooltip={copiedMessageId === message.id ? t('Copiado', 'Copied') : t('Copiar mensaje', 'Copy message')}
                           onClick={() => copyMessage(message.id, message.content)}
                         >
-                          {copiedMessageId === message.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                          <span>{copiedMessageId === message.id ? t('Copiado', 'Copied') : t('Copiar', 'Copy')}</span>
+                          {copiedMessageId === message.id ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                         </MessageAction>
                       </MessageActions>
                     </>
@@ -1575,13 +1572,12 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                   />
                 )}
                 {message.role === 'assistant' && !isProductionMessage && (
-                  <MessageActions>
+                  <MessageActions className="gap-0.5">
                     <MessageAction
-                      tooltip={t('Copiar respuesta', 'Copy response')}
+                      tooltip={copiedMessageId === message.id ? t('Copiado', 'Copied') : t('Copiar respuesta', 'Copy response')}
                       onClick={() => copyMessage(message.id, visibleText || message.content)}
                     >
-                      {copiedMessageId === message.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                      <span>{copiedMessageId === message.id ? t('Copiado', 'Copied') : t('Copiar', 'Copy')}</span>
+                      {copiedMessageId === message.id ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                     </MessageAction>
                     {isLatestAssistant && (
                       <MessageAction
@@ -1589,8 +1585,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                         disabled={requesting || !selected}
                         onClick={() => void regenerateLast()}
                       >
-                        <RotateCcw size={11} />
-                        <span>{t('Reintentar', 'Retry')}</span>
+                        <RotateCcw size={12} />
                       </MessageAction>
                     )}
                     {message.usage && (message.usage.inputTokens > 0 || message.usage.outputTokens > 0) && (

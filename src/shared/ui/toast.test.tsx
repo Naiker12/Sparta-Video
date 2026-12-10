@@ -48,6 +48,15 @@ describe('toast system', () => {
     expect(useToastStore.getState().toasts.map((item) => item.title)).toEqual(['n4', 'n5', 'n6', 'n7'])
   })
 
+  it('deduplicates identical active toasts instead of stacking them', () => {
+    act(() => {
+      toast.error('Cuota agotada')
+      toast.error('Cuota agotada')
+      toast.error('Cuota agotada')
+    })
+    expect(useToastStore.getState().toasts).toHaveLength(1)
+  })
+
   it('normalizes Tauri string errors and JS errors', () => {
     expect(errorMessage('from rust', 'fallback')).toBe('from rust')
     expect(errorMessage(new Error('from js'), 'fallback')).toBe('from js')

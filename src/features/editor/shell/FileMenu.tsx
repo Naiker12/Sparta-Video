@@ -1,5 +1,6 @@
 import { Archive, BookmarkPlus, Clapperboard, CopyPlus, FileDown, FileText, FileUp, Film, History, Maximize2, PlusCircle, Redo2, Scissors, Trash2, Undo2, Video } from 'lucide-react'
 import { ActionMenu } from '../components/ActionMenu'
+import { useEditorStore } from '../editor-store'
 import { usePlayheadStore } from '../playback/playhead-store'
 import { t } from '../../../shared/i18n/locale'
 import { toast } from '../../../shared/ui/toast-service'
@@ -199,7 +200,12 @@ export function FileMenu({
             icon: Trash2,
             disabled: !selectedClipId,
             onSelect: () => {
-              if (selectedClipId) deleteClip(selectedClipId)
+              const st = useEditorStore.getState()
+              if (st.selectedClipIds.length > 1) {
+                st.deleteSelectedClips()
+              } else if (selectedClipId) {
+                deleteClip(selectedClipId)
+              }
             },
           },
         ]}

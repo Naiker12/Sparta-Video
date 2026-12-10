@@ -74,13 +74,14 @@ MessageActions.displayName = 'MessageActions'
 export const MessageAction = React.forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement> & { tooltip?: string }
->(({ className, tooltip, ...props }, ref) => (
+>(({ className, tooltip, 'aria-label': ariaLabel, ...props }, ref) => (
   <button
     ref={ref}
     type="button"
     title={tooltip}
+    aria-label={ariaLabel ?? tooltip}
     className={cn(
-      'inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer',
+      'inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40 cursor-pointer',
       className,
     )}
     {...props}

@@ -30,9 +30,20 @@ export const useToastStore = create<ToastState>((set) => ({
     const id = options.id ?? nextId()
     const item: ToastItem = { id, variant, title, description: options.description, action: options.action, duration: options.duration ?? DEFAULT_DURATION[variant], createdAt: Date.now() }
     set((state) => {
-      const exists = state.toasts.some((toast) => toast.id === id)
-      const toasts = exists ? state.toasts.map((toast) => toast.id === id ? item : toast) : [...state.toasts, item]
-      return { toasts: toasts.slice(-MAX_VISIBLE) }
+      const existsById = state.toasts.some((toast) => toast.id === id)
+      if (existsById) {
+        return { toasts: state.toasts.map((toast) => (toast.id === id ? item : toast)).slice(-MAX_VISIBLE) }
+      }
+      // Deduplicate identical active toasts (refresh in place instead of stacking duplicates)
+      const dupIdx = state.toasts.findIndex(
+        (toast) => toast.variant === variant && toast.title === title && toast.description === options.description,
+      )
+      if (dupIdx >= 0) {
+        const next = [...state.toasts]
+        next[dupIdx] = { ...item, id: next[dupIdx].id }
+        return { toasts: next.slice(-MAX_VISIBLE) }
+      }
+      return { toasts: [...state.toasts, item].slice(-MAX_VISIBLE) }
     })
     return id
   },
