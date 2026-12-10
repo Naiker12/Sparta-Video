@@ -60,6 +60,7 @@ import {
 } from '../../ai-chat/services/chat-history-db'
 import {
   describeSceneImageError,
+  finalizeProductionAfterImages,
   generateSceneImageAsset,
   guideToScriptPart,
   runChatProductionPipeline,
@@ -759,7 +760,17 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         persist([...baseMessages, entry])
       }
       if (!controller.signal.aborted) {
-        if (result.imagesCreated === 0 && result.audioCreated && finishedModel?.parts.some((part) => part.type === 'image_batch')) {
+        if (result.awaitingImageApproval) {
+          toast.success(
+            t(`${result.imagesCreated} escena(s) generadas`, `${result.imagesCreated} scene(s) generated`),
+            {
+              description: t(
+                'Revísalas y pulsa "Aprobar y montar" o "Animar a Video IA".',
+                'Review them and click "Approve & mount" or "Animate to AI Video".',
+              ),
+            },
+          )
+        } else if (result.imagesCreated === 0 && result.audioCreated && finishedModel?.parts.some((part) => part.type === 'image_batch')) {
           toast.warning(
             t('Locución lista · 0 imágenes generadas', 'Narration ready · 0 images generated'),
             { description: t('Consulta el motivo en Imágenes de escenas.', 'See Scene images for the cause.') },
@@ -1023,6 +1034,102 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     toast.success(
       t(`Escena "${plan.title}" lista en Video IA`, `Scene "${plan.title}" ready in AI Video`),
     )
+  }
+
+  const animateAllScenesInVideoStudio = (messageId: string) => {
+    const targetEntry = messages.find((m) => m.id === messageId)
+    const batchPart = targetEntry?.parts?.find((p) => p.type === 'image_batch')
+    const items = batchPart?.type === 'image_batch' ? batchPart.items.filter((i) => i.status === 'ready') : []
+    if (items.length === 0) return
+    const plans: VideoScenePlan[] = items.map((imgItem) => {
+      const scene = findSceneById(messageId, imgItem.sceneId)
+      return {
+        id: imgItem.sceneId,
+        title: scene.title || imgItem.label || imgItem.sceneId,
+        durationSeconds: Math.max(2, Math.round(scene.duration_ms / 1000)),
+        prompt: scene.visual_prompt || imgItem.label || imgItem.sceneId,
+        cameraMotion: 'dolly-in',
+        audioOrText: scene.narration || '',
+        status: 'idle',
+      }
+    })
+    setPendingVideoScenes(plans)
+    setVideoStudioKey((k) => k + 1)
+    setMode('video')
+    toast.success(
+      t(`${plans.length} escena(s) listas para animar en Video IA`, `${plans.length} scene(s) ready to animate in AI Video`),
+    )
+  }
+
+  const approveImagesAndMount = async (messageId: string) => {
+    if (requesting) return
+    const targetEntry = messages.find((m) => m.id === messageId)
+    const batchPart = targetEntry?.parts?.find((p) => p.type === 'image_batch')
+    if (!batchPart || batchPart.type !== 'image_batch') return
+    const recentScript = [...messages]
+      .reverse()
+      .flatMap((m) => m.parts ?? [])
+      .find((p): p is Extract<MessagePart, { type: 'script' }> => p.type === 'script')
+    const scenes: SceneSummary[] =
+      recentScript?.scenes ??
+      batchPart.items.map((item, idx) => ({
+        scene_id: item.sceneId,
+        index: idx,
+        title: item.label || `Escena ${idx + 1}`,
+        duration_ms: 5000,
+        visual_prompt: item.label || '',
+        narration: '',
+      }))
+
+    const approvedMessages = messages.map((entry) => {
+      if (entry.id !== messageId || !entry.parts) return entry
+      return {
+        ...entry,
+        parts: entry.parts.map((p) => (p.type === 'image_batch' ? { ...p, approved: true } : p)),
+      }
+    })
+    persist(approvedMessages)
+
+    const runId = `prod-${crypto.randomUUID()}`
+    const assistantMsgId = crypto.randomUUID()
+    const controller = new AbortController()
+    activeRequestIdRef.current = runId
+    abortControllerRef.current = controller
+    const store = useAIChatStore.getState()
+    store.startRun(runId, assistantMsgId, { skipInitialReasoning: true })
+    setSubagentInspectParts([])
+    setSubagentWindowOpen(true)
+    setRequesting(true)
+    try {
+      const result = await finalizeProductionAfterImages({
+        runId,
+        scenes,
+        imageItems: batchPart.items,
+        signal: controller.signal,
+        onEvent: (event) => useAIChatStore.getState().dispatchAgentEvent(event),
+      })
+      const finishedModel = useAIChatStore.getState().messagesById[assistantMsgId]
+      if (finishedModel) {
+        const entry = messageToChatEntry({ ...finishedModel, streaming: false })
+        setSubagentInspectParts(finishedModel.parts)
+        persist([...approvedMessages, entry])
+      }
+      if (!controller.signal.aborted) {
+        toast.success(
+          t('Escenas montadas en el timeline', 'Scenes mounted on timeline'),
+          { description: `${result.audioCreated ? 'voz IA · ' : ''}+${result.clipsAdded} clips` },
+        )
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : String(reason))
+      }
+    } finally {
+      activeRequestIdRef.current = null
+      abortControllerRef.current = null
+      useAIChatStore.getState().finishActiveRun()
+      setRequesting(false)
+    }
   }
 
   const selectModel = (value: string) => {
@@ -1652,6 +1759,12 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                     },
                     onAnimateScene: (sceneId) => {
                       animateSceneInVideoStudio(message.id, sceneId)
+                    },
+                    onAnimateAllScenes: () => {
+                      animateAllScenesInVideoStudio(message.id)
+                    },
+                    onApproveImages: () => {
+                      void approveImagesAndMount(message.id)
                     },
                     onOpenProviderSettings: onOpenPreferences,
                     onUndoCheckpoint: () => {

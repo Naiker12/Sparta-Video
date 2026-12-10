@@ -1,4 +1,4 @@
-import type { AgentUsage, ChatPhase, SceneSummary } from './events'
+import type { AgentUsage, ChatPhase, ProductionStage, SceneSummary } from './events'
 import type { ChatEntry, ChatToolCallRecord, ChatUsageMetrics } from '../editor/services/ai-chat-threads'
 
 export interface ReasoningPhaseRecord {
@@ -58,7 +58,7 @@ export interface ScenePlanPartData {
 export interface ImageItemRef {
   sceneId: string
   label?: string
-  status: 'pending' | 'ready' | 'error'
+  status: 'pending' | 'ready' | 'error' | 'skipped'
   error?: string
   assetId?: string
   thumbPath?: string
@@ -71,6 +71,7 @@ export interface ImageBatchPartData {
   id: string
   type: 'image_batch'
   items: ImageItemRef[]
+  approved?: boolean
 }
 
 export interface AudioPartData {
@@ -133,7 +134,15 @@ export interface ErrorPartData {
   detail?: string
 }
 
+export interface ProductionPartData {
+  id: string
+  type: 'production'
+  stages: ProductionStage[]
+  finished: boolean
+}
+
 export type MessagePart =
+  | ProductionPartData
   | TextPartData
   | ReasoningPartData
   | ToolPartData

@@ -1,6 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import type { SceneSummary } from './events'
 import type { MessagePart, PartType, ProductionOptions } from './types'
+import { ProductionPart } from './components/parts/ProductionPart'
 import { TextPart } from './components/parts/TextPart'
 import { ReasoningPart } from './components/parts/ReasoningPart'
 import { ToolPart } from './components/parts/ToolPart'
@@ -25,6 +26,8 @@ export interface PartRenderContext {
   onRegenerateScene?: (sceneId: string) => void
   onRegenerateFailedScenes?: (sceneIds: string[]) => void
   onAnimateScene?: (sceneId: string) => void
+  onAnimateAllScenes?: () => void
+  onApproveImages?: () => void
   onOpenProviderSettings?: () => void
   onUndoCheckpoint?: (checkpointId: string) => void
   onPlayTimeline?: () => void
@@ -65,7 +68,6 @@ function ReasoningPartAdapter({
   return createElement(ReasoningPart, {
     part,
     activeModelLabel: context?.activeModelLabel,
-    onStop: context?.onStop,
   })
 }
 
@@ -110,6 +112,8 @@ function ImageGridAdapter({
     onRegenerateScene: context?.onRegenerateScene,
     onRegenerateFailedScenes: context?.onRegenerateFailedScenes,
     onAnimateScene: context?.onAnimateScene,
+    onAnimateAllScenes: context?.onAnimateAllScenes,
+    onApproveImages: context?.onApproveImages,
     onOpenProviderSettings: context?.onOpenProviderSettings,
   })
 }
@@ -186,6 +190,7 @@ function ErrorPartAdapter({
 export const partRegistry: PartRendererMap = {
   text: TextPartAdapter,
   reasoning: ReasoningPartAdapter,
+  production: ProductionPart,
   tool: ToolPartAdapter,
   script: ScriptCardAdapter,
   scene_plan: ScenePlanCard,

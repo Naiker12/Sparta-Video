@@ -8,6 +8,8 @@ function renderPart(part: MessagePart, context?: PartRenderContext) {
       return <partRegistry.text key={part.id} part={part} context={context} />
     case 'reasoning':
       return <partRegistry.reasoning key={part.id} part={part} context={context} />
+    case 'production':
+      return <partRegistry.production key={part.id} part={part} />
     case 'tool':
       return <partRegistry.tool key={part.id} part={part} context={context} />
     case 'script':

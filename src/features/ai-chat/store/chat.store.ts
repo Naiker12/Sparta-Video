@@ -217,6 +217,15 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
         case 'run_started':
           break
 
+        case 'production_progress': {
+          const part = { id: `${msg.id}:production`, type: 'production' as const, stages: event.stages, finished: event.finished }
+          const parts = msg.parts.some((entry) => entry.id === part.id)
+            ? msg.parts.map((entry) => entry.id === part.id ? part : entry)
+            : [part, ...msg.parts]
+          nextMsg = { ...msg, parts }
+          break
+        }
+
         case 'phase': {
           nextRun = {
             ...run,
@@ -374,7 +383,7 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
               const nextItem = {
                 sceneId: event.scene_id,
                 label: items[idx]?.label,
-                status: 'error' as const,
+                status: event.skipped ? 'skipped' as const : 'error' as const,
                 error: event.error,
                 w: items[idx]?.w,
                 h: items[idx]?.h,
@@ -452,7 +461,7 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
                   ? { ...part, isStreaming: false, elapsedSeconds, usage: event.usage }
                   : part,
               )
-              .filter((part) => !(part.type === 'reasoning' && part.text.trim().length === 0)),
+              .filter((part) => !(part.type === 'reasoning' && part.text.trim().length === 0 && part.phases.length === 0)),
           )
           nextMsg = {
             ...msg,
@@ -474,7 +483,7 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
             .map((part) =>
               part.type === 'reasoning' ? { ...part, isStreaming: false, elapsedSeconds } : part,
             )
-            .filter((part) => !(part.type === 'reasoning' && part.text.trim().length === 0))
+            .filter((part) => !(part.type === 'reasoning' && part.text.trim().length === 0 && part.phases.length === 0))
           cleanedParts.push({
             id: `${msg.id}:error:${event.code}`,
             type: 'error',

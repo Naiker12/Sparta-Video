@@ -1,6 +1,6 @@
 import { memo, useState } from 'react'
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core'
-import { AlertCircle, Clapperboard, Expand, ImageIcon, RotateCcw, Settings2, Sparkles } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, Clapperboard, Expand, ImageIcon, RotateCcw, Settings2, Sparkles } from 'lucide-react'
 import { Badge } from '../../../../shared/ui/badge'
 import { Button } from '../../../../shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../shared/ui/card'
@@ -14,6 +14,8 @@ export interface ImageGridProps {
   onRegenerateScene?: (sceneId: string) => void
   onRegenerateFailedScenes?: (sceneIds: string[]) => void
   onAnimateScene?: (sceneId: string) => void
+  onAnimateAllScenes?: () => void
+  onApproveImages?: () => void
   onOpenProviderSettings?: () => void
 }
 
@@ -31,6 +33,8 @@ export const ImageGrid = memo(function ImageGrid({
   onRegenerateScene,
   onRegenerateFailedScenes,
   onAnimateScene,
+  onAnimateAllScenes,
+  onApproveImages,
   onOpenProviderSettings,
 }: ImageGridProps) {
   const [previewItem, setPreviewItem] = useState<ImageItemRef | null>(null)
@@ -47,12 +51,14 @@ export const ImageGrid = memo(function ImageGrid({
   const readyCount = resolvedItems.filter((i) => i.status === 'ready').length
   const errorItems = resolvedItems.filter((i) => i.status === 'error')
   const errorCount = errorItems.length
+  const retryItems = resolvedItems.filter((item) => item.status === 'error' || item.status === 'skipped')
+  const skippedCount = retryItems.length - errorCount
   const gridCols = resolvedItems.length <= 1 ? 'grid-cols-1' : 'grid-cols-2'
 
   return (
     <>
       <Card className="mt-2 overflow-hidden border-border/70 bg-card/95 shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/50 bg-secondary/20 px-3 py-2">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/50 bg-secondary/20 px-3 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary">
               <ImageIcon size={11} />
@@ -61,7 +67,7 @@ export const ImageGrid = memo(function ImageGrid({
               {t('Imágenes de escenas', 'Scene images')}
             </CardTitle>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {errorCount > 0 && onOpenProviderSettings && (
               <Button
                 type="button"
@@ -75,13 +81,13 @@ export const ImageGrid = memo(function ImageGrid({
                 {t('Modelos', 'Models')}
               </Button>
             )}
-            {errorCount > 0 && (onRegenerateFailedScenes || onRegenerateScene) && (
+            {retryItems.length > 0 && (onRegenerateFailedScenes || onRegenerateScene) && (
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  const ids = errorItems.map((failed) => failed.sceneId)
+                  const ids = retryItems.map((failed) => failed.sceneId)
                   if (onRegenerateFailedScenes) {
                     onRegenerateFailedScenes(ids)
                   } else if (onRegenerateScene && ids[0]) {
@@ -96,8 +102,11 @@ export const ImageGrid = memo(function ImageGrid({
             )}
             {errorCount > 0 && (
               <Badge variant="outline" className="border-destructive/40 bg-destructive/10 px-1.5 py-0 font-mono text-[9px] text-destructive">
-                {errorCount} {t('error', 'err')}
+                {errorCount} {errorCount === 1 ? t('fallo', 'failure') : t('fallos', 'failures')}
               </Badge>
+            )}
+            {skippedCount > 0 && (
+              <Badge variant="outline">{skippedCount} {t('sin intentar', 'not attempted')}</Badge>
             )}
             <Badge
               variant="outline"
@@ -122,7 +131,7 @@ export const ImageGrid = memo(function ImageGrid({
               <div
                 key={item.sceneId}
                 className="group relative overflow-hidden rounded-lg border border-border/65 bg-secondary/30 transition-all duration-300"
-                style={{ aspectRatio: aspect }}
+                style={item.status === 'error' || item.status === 'skipped' ? { minHeight: 96 } : { aspectRatio: aspect }}
               >
                 {item.status === 'ready' && thumbSrc ? (
                   <>
@@ -179,12 +188,12 @@ export const ImageGrid = memo(function ImageGrid({
                       </div>
                     </div>
                   </>
-                ) : item.status === 'error' ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-destructive/[0.06] p-2 text-center">
-                    <AlertCircle size={15} className="shrink-0 text-destructive" />
+                ) : item.status === 'error' || item.status === 'skipped' ? (
+                  <div className="flex min-h-24 h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center">
+                    <AlertCircle size={15} className={item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'} />
                     <span className="truncate w-full text-[9.5px] font-semibold text-foreground">{label}</span>
                     <span
-                      className="line-clamp-2 text-[8.5px] leading-tight text-destructive/90"
+                      className="line-clamp-2 text-[10px] leading-tight text-muted-foreground"
                       title={item.error}
                     >
                       {item.error || t('No se pudo generar', 'Generation failed')}
@@ -237,6 +246,47 @@ export const ImageGrid = memo(function ImageGrid({
             )
           })}
         </CardContent>
+
+        {!isStreaming && readyCount > 0 && (onApproveImages || onAnimateAllScenes || part.approved) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-secondary/15 px-3 py-2">
+            {part.approved ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-500">
+                <CheckCircle2 size={12} />
+                {t('Escenas aprobadas y montadas', 'Scenes approved & mounted')}
+              </span>
+            ) : (
+              <span className="text-[10px] text-muted-foreground">
+                {t('Aprueba las escenas para convertir a video o montar', 'Approve scenes to animate to video or mount')}
+              </span>
+            )}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onAnimateAllScenes && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  onClick={onAnimateAllScenes}
+                  className="h-6 gap-1 px-2 text-[10px]"
+                >
+                  <Clapperboard size={10} />
+                  {t('Animar a Video IA', 'Animate to AI Video')}
+                </Button>
+              )}
+              {!part.approved && onApproveImages && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="xs"
+                  onClick={onApproveImages}
+                  className="h-6 gap-1 px-2.5 text-[10px]"
+                >
+                  <Check size={10} />
+                  {t('Aprobar y montar', 'Approve & mount')}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Full-size preview Dialog: only mounts & loads the full image while open */}

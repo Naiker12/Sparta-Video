@@ -17,7 +17,16 @@ export interface AgentUsage {
   ms_to_first_token: number
 }
 
+export interface ProductionStage {
+  id: 'script' | 'images' | 'voice' | 'music' | 'timeline'
+  status: 'pending' | 'running' | 'complete' | 'partial' | 'error' | 'skipped' | 'cancelled'
+  model?: string
+  detail?: string
+  elapsedMs?: number
+}
+
 export type AgentEvent =
+  | { type: 'production_progress'; run_id: string; stages: ProductionStage[]; finished: boolean }
   | { type: 'run_started'; run_id: string }
   | { type: 'phase'; run_id: string; phase: ChatPhase; detail?: string | null }
   | { type: 'reasoning_delta'; run_id: string; text: string }
@@ -33,7 +42,7 @@ export type AgentEvent =
       w: number
       h: number
     }
-  | { type: 'image_failed'; run_id: string; scene_id: string; error: string }
+  | { type: 'image_failed'; run_id: string; scene_id: string; error: string; skipped?: boolean }
   | {
       type: 'audio_ready'
       run_id: string
