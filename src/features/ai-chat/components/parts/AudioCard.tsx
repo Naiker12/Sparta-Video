@@ -52,12 +52,19 @@ export const AudioCard = memo(function AudioCard({ part }: AudioCardProps) {
     const activeBars = Math.floor(progress * barCount)
 
     for (let i = 0; i < barCount; i += 1) {
-      const norm = Math.min(1, Math.max(0.08, peaks[i]))
-      const barH = Math.max(3, Math.round(norm * (height - 4)))
+      const norm = Math.min(1, Math.max(0.12, peaks[i]))
+      const barH = Math.max(4, Math.round(norm * (height - 6)))
       const x = i * (barW + gap)
       const y = (height - barH) / 2
-      ctx.fillStyle = i <= activeBars && playing ? '#6366f1' : 'rgba(148, 163, 184, 0.55)'
-      ctx.fillRect(x, y, barW, barH)
+      const isActive = progress > 0 && i <= activeBars
+      ctx.fillStyle = isActive ? '#3b82f6' : 'rgba(100, 116, 139, 0.38)'
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath()
+        ctx.roundRect(x, y, barW, barH, barW / 2)
+        ctx.fill()
+      } else {
+        ctx.fillRect(x, y, barW, barH)
+      }
     }
   }, [peaks, progress, playing])
 
@@ -87,33 +94,35 @@ export const AudioCard = memo(function AudioCard({ part }: AudioCardProps) {
     })
   }
 
+  const currentMs = Math.round(part.durationMs * progress)
+
   return (
-    <Card className="mt-2 border-border/75 bg-card shadow-xs">
-      <CardContent className="flex items-center gap-2.5 py-2">
+    <Card className="mt-2 border-border/70 bg-card/95 shadow-xs">
+      <CardContent className="flex items-center gap-2.5 px-3 py-2.5">
         <Button
           type="button"
           variant={playing ? 'primary' : 'secondary'}
           size="xs"
           onClick={togglePlay}
           aria-label={playing ? t('Pausar audio', 'Pause audio') : t('Reproducir audio', 'Play audio')}
-          className="size-7 shrink-0 rounded-full p-0"
+          className="size-8 shrink-0 rounded-full p-0 shadow-xs"
         >
-          {playing ? <Pause size={12} /> : <Play size={12} />}
+          {playing ? <Pause size={12} /> : <Play size={12} className="translate-x-[0.5px]" />}
         </Button>
 
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-1 truncate text-[10.5px] font-medium text-foreground">
-              <Volume2 size={11} className="shrink-0 text-primary" />
+            <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold text-foreground">
+              <Volume2 size={12} className="shrink-0 text-primary" />
               <span className="truncate">{part.label || t('Narración generada', 'Generated voiceover')}</span>
             </span>
-            <Badge variant="outline" className="shrink-0 px-1.5 py-0 font-mono text-[9px]">
-              {formatDuration(part.durationMs)}
+            <Badge variant="outline" className="shrink-0 px-1.5 py-0 font-mono text-[9px] text-muted-foreground">
+              {progress > 0 ? `${formatDuration(currentMs)} / ${formatDuration(part.durationMs)}` : formatDuration(part.durationMs)}
             </Badge>
           </div>
           <canvas
             ref={canvasRef}
-            width={240}
+            width={260}
             height={28}
             aria-label={t('Forma de onda de audio', 'Audio waveform')}
             onClick={(event) => {
@@ -123,7 +132,7 @@ export const AudioCard = memo(function AudioCard({ part }: AudioCardProps) {
               setProgress(ratio)
               seekChatAudio(part.id, ratio)
             }}
-            className="h-7 w-full cursor-pointer rounded bg-secondary/35"
+            className="h-7 w-full cursor-pointer rounded-md bg-secondary/40 px-1 transition-colors hover:bg-secondary/60"
           />
         </div>
       </CardContent>

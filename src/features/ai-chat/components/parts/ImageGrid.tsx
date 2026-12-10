@@ -10,6 +10,7 @@ import type { ImageBatchPartData, ImageItemRef } from '../../types'
 
 export interface ImageGridProps {
   part: ImageBatchPartData
+  isStreaming?: boolean
   onRegenerateScene?: (sceneId: string) => void
 }
 
@@ -21,50 +22,84 @@ function resolveAssetSrc(filePath?: string): string {
   return isTauri() ? convertFileSrc(filePath) : filePath
 }
 
-export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: ImageGridProps) {
+export const ImageGrid = memo(function ImageGrid({
+  part,
+  isStreaming = true,
+  onRegenerateScene,
+}: ImageGridProps) {
   const [previewItem, setPreviewItem] = useState<ImageItemRef | null>(null)
-  const readyCount = part.items.filter((i) => i.status === 'ready').length
-  const errorCount = part.items.filter((i) => i.status === 'error').length
-  const isVertical = part.items.some((i) => i.w && i.h && i.h > i.w)
+  const resolvedItems = part.items.map((item) => {
+    if (item.status === 'pending' && !isStreaming) {
+      return {
+        ...item,
+        status: 'error' as const,
+        error: item.error || t('No se generó la imagen', 'Image was not generated'),
+      }
+    }
+    return item
+  })
+  const readyCount = resolvedItems.filter((i) => i.status === 'ready').length
+  const errorItems = resolvedItems.filter((i) => i.status === 'error')
+  const errorCount = errorItems.length
+  const gridCols = resolvedItems.length <= 1 ? 'grid-cols-1' : 'grid-cols-2'
 
   return (
     <>
-      <Card className="mt-2 border-border/75 bg-card/90 shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5 pt-2.5">
+      <Card className="mt-2 overflow-hidden border-border/70 bg-card/95 shadow-xs">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/50 bg-secondary/20 px-3 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <ImageIcon size={13} className="shrink-0 text-primary" />
-            <CardTitle className="truncate text-[11.5px]">
+            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary">
+              <ImageIcon size={11} />
+            </span>
+            <CardTitle className="truncate text-[11px] font-semibold">
               {t('Imágenes de escenas', 'Scene images')}
             </CardTitle>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {errorCount > 0 && onRegenerateScene && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  for (const failed of errorItems) {
+                    onRegenerateScene(failed.sceneId)
+                  }
+                }}
+                className="h-5 gap-1 px-1.5 text-[9px]"
+              >
+                <RotateCcw size={9} />
+                {t('Reintentar', 'Retry')}
+              </Button>
+            )}
             {errorCount > 0 && (
               <Badge variant="outline" className="border-destructive/40 bg-destructive/10 px-1.5 py-0 font-mono text-[9px] text-destructive">
                 {errorCount} {t('error', 'err')}
               </Badge>
             )}
-            <Badge variant="outline" className="px-1.5 py-0 font-mono text-[9px]">
-              {readyCount}/{part.items.length}
+            <Badge
+              variant="outline"
+              className={
+                readyCount === resolvedItems.length && resolvedItems.length > 0
+                  ? 'border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0 font-mono text-[9px] text-emerald-600 dark:text-emerald-400'
+                  : 'px-1.5 py-0 font-mono text-[9px]'
+              }
+            >
+              {readyCount}/{resolvedItems.length}
             </Badge>
           </div>
         </CardHeader>
 
-        <CardContent
-          className={
-            isVertical
-              ? 'grid grid-cols-2 gap-2 pb-2.5 pt-0 sm:grid-cols-4'
-              : 'grid grid-cols-2 gap-2 pb-2.5 pt-0 sm:grid-cols-3'
-          }
-        >
-          {part.items.map((item, idx) => {
-            const aspect = item.w && item.h ? `${item.w} / ${item.h}` : '16 / 9'
+        <CardContent className={`grid ${gridCols} gap-2 p-2.5`}>
+          {resolvedItems.map((item, idx) => {
+            const aspect = item.w && item.h ? `${item.w} / ${item.h}` : '4 / 3'
             const thumbSrc = resolveAssetSrc(item.thumbPath)
             const label = item.label || `${t('Escena', 'Scene')} ${idx + 1}`
 
             return (
               <div
                 key={item.sceneId}
-                className="group relative overflow-hidden rounded-xl border border-border/70 bg-secondary/35 transition-all duration-300"
+                className="group relative overflow-hidden rounded-lg border border-border/65 bg-secondary/30 transition-all duration-300"
                 style={{ aspectRatio: aspect }}
               >
                 {item.status === 'ready' && thumbSrc ? (

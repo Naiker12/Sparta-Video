@@ -37,5 +37,9 @@ export interface MessageViewProps {
 }
 
 export const MessageView = memo(function MessageView({ message, context }: MessageViewProps) {
-  return <>{message.parts.map((part) => renderPart(part, context))}</>
+  const mergedContext: PartRenderContext | undefined =
+    context?.isStreaming !== undefined
+      ? context
+      : { ...context, isStreaming: Boolean(message.streaming) }
+  return <>{message.parts.map((part) => renderPart(part, mergedContext))}</>
 })

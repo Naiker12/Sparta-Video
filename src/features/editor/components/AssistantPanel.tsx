@@ -677,8 +677,31 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     await resendFromUserMessage(lastUserIndex)
   }
 
-  const runProductionInChat = async (scenes: SceneSummary[], objective?: string) => {
+  const runProductionInChat = async (scenes: SceneSummary[], objective?: string, sourceMessageId?: string) => {
     if (requesting || scenes.length === 0) return
+    const baseMessages = sourceMessageId
+      ? messages.map((entry) => {
+          if (entry.id !== sourceMessageId) return entry
+          const existingParts = entry.parts ?? chatEntryToMessage(entry).parts
+          const hasScript = existingParts.some((p) => p.type === 'script')
+          const nextParts = hasScript
+            ? existingParts.map((p) => (p.type === 'script' ? { ...p, approved: true, scenes } : p))
+            : [
+                ...existingParts,
+                {
+                  id: `script-${entry.id}`,
+                  type: 'script' as const,
+                  scriptId: `script-${entry.id}`,
+                  scenes,
+                  approved: true,
+                },
+              ]
+          return { ...entry, parts: nextParts }
+        })
+      : messages
+    if (sourceMessageId) {
+      persist(baseMessages)
+    }
     const runId = `prod-${crypto.randomUUID()}`
     const assistantMsgId = crypto.randomUUID()
     const controller = new AbortController()
@@ -697,8 +720,19 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       })
       const finishedModel = useAIChatStore.getState().messagesById[assistantMsgId]
       if (finishedModel) {
-        const entry = messageToChatEntry({ ...finishedModel, streaming: false })
-        persist([...messages, entry])
+        const settledParts = finishedModel.parts.map((part) => {
+          if (part.type !== 'image_batch') return part
+          return {
+            ...part,
+            items: part.items.map((item) =>
+              item.status === 'pending'
+                ? { ...item, status: 'error' as const, error: item.error || t('No se pudo generar', 'Generation failed') }
+                : item,
+            ),
+          }
+        })
+        const entry = messageToChatEntry({ ...finishedModel, parts: settledParts, streaming: false })
+        persist([...baseMessages, entry])
       }
       if (!controller.signal.aborted) {
         if (result.imagesCreated === 0 && result.audioCreated) {
@@ -972,9 +1006,9 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
           {
             id: 'visual',
             label:
-              allImagesFailed
+              allImagesFailed || (!isRunning && readyImages === 0 && totalImages > 0)
                 ? t(`Visual · Sin imágenes (0/${totalImages})`, `Visual · No images (0/${totalImages})`)
-                : allImagesSettled
+                : allImagesSettled || (!isRunning && readyImages > 0)
                   ? t(`Visual · ${readyImages}/${totalImages} escenas listas`, `Visual · ${readyImages}/${totalImages} scenes ready`)
                   : t(`Visual · Generando escenas (${readyImages}/${totalImages})`, `Visual · Generating scenes (${readyImages}/${totalImages})`),
             model: resolveModelName(registry.assignments.image),
@@ -1287,7 +1321,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                     handledToolNames: proposal ? HANDLED_TOOL_NAMES : undefined,
                     onRetry: isLatestAssistant ? () => void regenerateLast() : undefined,
                     onApproveScript: (_scriptId, approvedScenes) => {
-                      void runProductionInChat(approvedScenes, guide?.objective)
+                      void runProductionInChat(approvedScenes, guide?.objective, message.id)
                     },
                     onRegenerateScene: (sceneId) => {
                       void regenerateSceneInChat(message.id, sceneId)
@@ -1327,7 +1361,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                     }}
                   />
                 )}
-                {message.role === 'assistant' && (
+                {message.role === 'assistant' && !isProductionMessage && (
                   <MessageActions>
                     <MessageAction
                       tooltip={t('Copiar respuesta', 'Copy response')}

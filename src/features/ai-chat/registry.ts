@@ -14,6 +14,7 @@ import { ExportCard, QueuePart } from './components/parts/QueuePart'
 import { ScenePlanCard } from './components/parts/ArtifactFallbackParts'
 
 export interface PartRenderContext {
+  isStreaming?: boolean
   hasStructuredPayload?: boolean
   handledToolNames?: ReadonlySet<string>
   activeModelLabel?: string
@@ -96,6 +97,7 @@ function ImageGridAdapter({
 }) {
   return createElement(ImageGrid, {
     part,
+    isStreaming: context?.isStreaming,
     onRegenerateScene: context?.onRegenerateScene,
   })
 }

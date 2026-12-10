@@ -108,7 +108,7 @@ describe('ImageGrid', () => {
     expect(onRegenerateScene).toHaveBeenCalledWith('s1')
   })
 
-  it('renders error state with failure reason and per-scene Retry button', () => {
+  it('renders error state with failure reason and per-scene Retry button, and converts stale pending items when not streaming', () => {
     const onRegenerateScene = vi.fn()
     const part: ImageBatchPartData = {
       id: 'img-batch-err',
@@ -122,14 +122,24 @@ describe('ImageGrid', () => {
           w: 1080,
           h: 1920,
         },
+        {
+          sceneId: 's2',
+          label: 'Escena 2',
+          status: 'pending',
+          w: 1080,
+          h: 1920,
+        },
       ],
     }
 
-    render(<ImageGrid part={part} onRegenerateScene={onRegenerateScene} />)
+    render(<ImageGrid part={part} isStreaming={false} onRegenerateScene={onRegenerateScene} />)
 
-    expect(screen.getByText('0/1')).toBeInTheDocument()
+    expect(screen.getByText('0/2')).toBeInTheDocument()
     expect(screen.getByText('Cuota agotada o facturación requerida')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Reintentar|Retry/i }))
+    expect(screen.getByText(/No se generó la imagen|Image was not generated/i)).toBeInTheDocument()
+    const retryButtons = screen.getAllByRole('button', { name: /Reintentar|Retry/i })
+    // Click per-scene retry button for scene 1
+    fireEvent.click(retryButtons[1])
     expect(onRegenerateScene).toHaveBeenCalledWith('s1')
   })
 })
