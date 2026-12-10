@@ -93,6 +93,7 @@ interface EditorWorkspaceProps {
   onImportClick: () => void
   onImportFiles: (files: FileList | File[] | null) => void
   projectName: string
+  projectId?: string
   assistantPanelRef: ReturnType<typeof usePanelRef>
   appWorkspaceGroupRef: ReturnType<typeof useGroupRef>
   mainVerticalGroupRef: ReturnType<typeof useGroupRef>
@@ -175,6 +176,7 @@ export function EditorWorkspace({
   onImportClick,
   onImportFiles,
   projectName,
+  projectId,
   assistantPanelRef,
   appWorkspaceGroupRef,
   mainVerticalGroupRef,
@@ -464,6 +466,7 @@ export function EditorWorkspace({
           open
           onClose={toggleAssistant}
           projectName={projectName}
+          projectId={projectId}
           activeMode={assistantMode}
           onModeChange={setAssistantMode}
           onOpenExport={onOpenExport}

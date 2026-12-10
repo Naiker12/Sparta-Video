@@ -106,12 +106,10 @@ export function readChatThreads(projectId?: string, projectName?: string): ChatT
       }
     }
 
-    // One-time migration from legacy single-chat history (only when new key does not exist yet)
-    const legacyKeyById = legacyHistoryKey(projectId, projectName)
-    const legacyKeyByName = projectId && projectName ? legacyHistoryKey(undefined, projectName) : null
-    const legacyRaw =
-      window.localStorage.getItem(legacyKeyById) ||
-      (legacyKeyByName ? window.localStorage.getItem(legacyKeyByName) : null)
+    // One-time migration from legacy single-chat history strictly scoped to the same key
+    // (never cross-inherit a chat by projectName when a distinct projectId is provided).
+    const legacyKey = legacyHistoryKey(projectId, projectName)
+    const legacyRaw = window.localStorage.getItem(legacyKey)
     if (legacyRaw) {
       const entries = sanitizeEntries(JSON.parse(legacyRaw))
       if (entries.length > 0) {

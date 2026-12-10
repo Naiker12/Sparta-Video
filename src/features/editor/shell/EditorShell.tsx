@@ -497,6 +497,7 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         onImportClick={() => fileInput.current?.click()}
         onImportFiles={(files) => void importFiles(files)}
         projectName={projectName}
+        projectId={currentProjectId ?? undefined}
         assistantPanelRef={assistantPanelRef}
         appWorkspaceGroupRef={appWorkspaceGroupRef}
         mainVerticalGroupRef={mainVerticalGroupRef}

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useAIChatStore } from './chat.store'
 import { chatEntryToMessage, messageToChatEntry } from '../types'
+import { createEmptyThread, readChatThreads, writeChatThreads } from '../../editor/services/ai-chat-threads'
 
 describe('useAIChatStore', () => {
   beforeEach(() => {
@@ -61,6 +62,46 @@ describe('useAIChatStore', () => {
     const tool = msg.parts.find((p) => p.type === 'tool')
     expect(tool?.type === 'tool' && tool.status).toBe('completed')
     expect(tool?.type === 'tool' && tool.name).toBe('propose_timeline_edits')
+  })
+
+  it('keeps the latest production stages with the artifacts in saved history', () => {
+    const store = useAIChatStore.getState()
+    store.startRun('prod-test', 'msg-prod', { skipInitialReasoning: true })
+    store.dispatchAgentEvent({
+      type: 'production_progress', run_id: 'prod-test', finished: false,
+      stages: [{ id: 'images', status: 'running', model: 'Image model' }],
+    })
+    store.dispatchAgentEvent({
+      type: 'image_started', run_id: 'prod-test', scene_id: 'scene-1',
+    })
+    store.dispatchAgentEvent({
+      type: 'image_failed', run_id: 'prod-test', scene_id: 'scene-1', error: 'Quota',
+    })
+    store.dispatchAgentEvent({
+      type: 'image_started', run_id: 'prod-test', scene_id: 'scene-2',
+    })
+    store.dispatchAgentEvent({
+      type: 'image_failed', run_id: 'prod-test', scene_id: 'scene-2', error: 'Not attempted', skipped: true,
+    })
+    const stages = [
+      { id: 'images', status: 'error', model: 'Image model', elapsedMs: 550 },
+      { id: 'voice', status: 'cancelled' },
+    ] as const
+    store.dispatchAgentEvent({
+      type: 'production_progress', run_id: 'prod-test', finished: true, stages: [...stages],
+    })
+    store.dispatchAgentEvent({
+      type: 'run_finished', run_id: 'prod-test', finish_reason: 'cancelled',
+      usage: { input_tokens: 0, output_tokens: 0, ms_to_first_token: 0 },
+    })
+
+    const saved = messageToChatEntry(useAIChatStore.getState().messagesById['msg-prod'])
+    const restored = chatEntryToMessage(saved)
+    expect(restored.parts.map((part) => part.type)).toEqual(['production', 'image_batch'])
+    expect(restored.parts[0]).toMatchObject({ stages, finished: true })
+    expect(restored.parts[1]).toMatchObject({
+      items: [{ status: 'error' }, { status: 'skipped' }],
+    })
   })
 
   it('keeps a message with 20 image references well under 10 KB', () => {
@@ -184,5 +225,36 @@ describe('useAIChatStore', () => {
       status: 'error',
       error: 'Cuota agotada',
     })
+  })
+
+  it('strictly isolates chat threads and store memory between projects even with identical names', () => {
+    window.localStorage.clear()
+    // Seed a legacy name-keyed chat and a project-A chat under the same default name
+    window.localStorage.setItem(
+      'sparta-ai-chat:Proyecto%20sin%20t%C3%ADtulo',
+      JSON.stringify([{ id: 'legacy-1', role: 'user', content: 'Chat viejo' }]),
+    )
+    const threadA = {
+      ...createEmptyThread('Chat de A'),
+      messages: [{ id: 'a-1', role: 'user' as const, content: 'Secreto del proyecto A' }],
+    }
+    writeChatThreads([threadA], 'proj-A', 'Proyecto sin título')
+
+    // Opening project-B with the exact same name must NOT see project-A or legacy name-keyed chat
+    const threadsB = readChatThreads('proj-B', 'Proyecto sin título')
+    expect(threadsB).toHaveLength(1)
+    expect(threadsB[0].messages).toHaveLength(0)
+
+    // Returning to project-A restores its own persistent chat
+    const restoredA = readChatThreads('proj-A', 'Proyecto sin título')
+    expect(restoredA[0].messages[0].content).toBe('Secreto del proyecto A')
+
+    // Switching projects clears in-memory chat store completely
+    const store = useAIChatStore.getState()
+    store.startRun('run-a', 'msg-a')
+    expect(useAIChatStore.getState().messageIds).toContain('msg-a')
+    store.resetForProject('id:proj-B')
+    expect(useAIChatStore.getState().messageIds).toHaveLength(0)
+    expect(useAIChatStore.getState().activeRun).toBeNull()
   })
 })
