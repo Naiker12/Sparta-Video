@@ -152,4 +152,37 @@ describe('useAIChatStore', () => {
     expect(useAIChatStore.getState().activeExport?.status).toBe('completed')
     expect(useAIChatStore.getState().cancelActiveExport).toBeNull()
   })
+
+  it('transitions image items to error on image_failed and supports skipInitialReasoning', () => {
+    const store = useAIChatStore.getState()
+    store.startRun('prod-1', 'msg-prod', { skipInitialReasoning: true })
+
+    expect(useAIChatStore.getState().messagesById['msg-prod'].parts).toHaveLength(0)
+
+    store.dispatchAgentEvent({
+      type: 'image_started',
+      run_id: 'prod-1',
+      scene_id: 's1',
+      label: 'Escena 1',
+      w: 1080,
+      h: 1920,
+    })
+    store.dispatchAgentEvent({
+      type: 'image_failed',
+      run_id: 'prod-1',
+      scene_id: 's1',
+      error: 'Cuota agotada',
+    })
+
+    const msg = useAIChatStore.getState().messagesById['msg-prod']
+    const batch = msg.parts.find((p) => p.type === 'image_batch')
+    expect(batch?.type === 'image_batch' && batch.items[0]).toMatchObject({
+      sceneId: 's1',
+      label: 'Escena 1',
+      w: 1080,
+      h: 1920,
+      status: 'error',
+      error: 'Cuota agotada',
+    })
+  })
 })

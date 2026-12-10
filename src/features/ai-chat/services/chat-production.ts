@@ -211,11 +211,22 @@ export async function runChatProductionPipeline(input: {
 
   onEvent({ type: 'run_started', run_id: runId })
 
-  // 1. Images scene by scene
+  // 1. Images scene by scene (pre-announce dimensions so 9:16/16:9 skeletons match the sequence)
+  const seq = useEditorStore.getState().sequence
+  const targetW = seq.height > seq.width ? 1080 : Math.abs(seq.width - seq.height) <= 32 ? 1080 : 1920
+  const targetH = seq.height > seq.width ? 1920 : Math.abs(seq.width - seq.height) <= 32 ? 1080 : 1080
+
   const generatedVisuals: Array<{ mediaItem: MediaItem; scene: SceneSummary }> = []
   for (const scene of targetScenes) {
     if (signal?.aborted) break
-    onEvent({ type: 'image_started', run_id: runId, scene_id: scene.scene_id })
+    onEvent({
+      type: 'image_started',
+      run_id: runId,
+      scene_id: scene.scene_id,
+      label: scene.title,
+      w: targetW,
+      h: targetH,
+    })
     try {
       const { item, mediaItem } = await generateSceneImageAsset({ scene, objective, signal })
       useEditorStore.getState().addAssets([mediaItem])
@@ -226,11 +237,20 @@ export async function runChatProductionPipeline(input: {
         scene_id: scene.scene_id,
         asset_id: item.assetId ?? mediaItem.id,
         thumb_path: item.thumbPath ?? '',
-        w: item.w ?? 256,
-        h: item.h ?? 256,
+        w: item.w ?? targetW,
+        h: item.h ?? targetH,
       })
-    } catch {
-      /* individual scene error keeps pipeline resilient for remaining scenes */
+    } catch (reason) {
+      const raw = reason instanceof Error ? reason.message : String(reason)
+      const shortErr = isQuotaOrModelUnavailableError(reason)
+        ? 'Cuota agotada o facturación requerida'
+        : raw.slice(0, 70)
+      onEvent({
+        type: 'image_failed',
+        run_id: runId,
+        scene_id: scene.scene_id,
+        error: shortErr,
+      })
     }
   }
 

@@ -23,7 +23,7 @@ export type AgentEvent =
   | { type: 'reasoning_delta'; run_id: string; text: string }
   | { type: 'text_delta'; run_id: string; text: string }
   | { type: 'script_ready'; run_id: string; script_id: string; scenes: SceneSummary[] }
-  | { type: 'image_started'; run_id: string; scene_id: string }
+  | { type: 'image_started'; run_id: string; scene_id: string; w?: number; h?: number; label?: string }
   | {
       type: 'image_ready'
       run_id: string
@@ -33,6 +33,7 @@ export type AgentEvent =
       w: number
       h: number
     }
+  | { type: 'image_failed'; run_id: string; scene_id: string; error: string }
   | {
       type: 'audio_ready'
       run_id: string

@@ -51,6 +51,7 @@ export interface ImageItemRef {
   sceneId: string
   label?: string
   status: 'pending' | 'ready' | 'error'
+  error?: string
   assetId?: string
   thumbPath?: string
   fullPath?: string

@@ -107,6 +107,31 @@ describe('ImageGrid', () => {
     fireEvent.click(screen.getByRole('button', { name: /Regenerar esta escena|Regenerate this scene/i }))
     expect(onRegenerateScene).toHaveBeenCalledWith('s1')
   })
+
+  it('renders error state with failure reason and per-scene Retry button', () => {
+    const onRegenerateScene = vi.fn()
+    const part: ImageBatchPartData = {
+      id: 'img-batch-err',
+      type: 'image_batch',
+      items: [
+        {
+          sceneId: 's1',
+          label: 'Escena 1',
+          status: 'error',
+          error: 'Cuota agotada o facturación requerida',
+          w: 1080,
+          h: 1920,
+        },
+      ],
+    }
+
+    render(<ImageGrid part={part} onRegenerateScene={onRegenerateScene} />)
+
+    expect(screen.getByText('0/1')).toBeInTheDocument()
+    expect(screen.getByText('Cuota agotada o facturación requerida')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar|Retry/i }))
+    expect(onRegenerateScene).toHaveBeenCalledWith('s1')
+  })
 })
 
 describe('VirtualizedMessageList', () => {

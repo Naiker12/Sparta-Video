@@ -1,6 +1,6 @@
 import { memo, useState } from 'react'
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core'
-import { AlertCircle, Expand, ImageIcon, RotateCcw } from 'lucide-react'
+import { AlertCircle, Expand, ImageIcon, RotateCcw, Sparkles } from 'lucide-react'
 import { Badge } from '../../../../shared/ui/badge'
 import { Button } from '../../../../shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../shared/ui/card'
@@ -24,10 +24,12 @@ function resolveAssetSrc(filePath?: string): string {
 export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: ImageGridProps) {
   const [previewItem, setPreviewItem] = useState<ImageItemRef | null>(null)
   const readyCount = part.items.filter((i) => i.status === 'ready').length
+  const errorCount = part.items.filter((i) => i.status === 'error').length
+  const isVertical = part.items.some((i) => i.w && i.h && i.h > i.w)
 
   return (
     <>
-      <Card className="mt-2 border-border/75 bg-card shadow-xs">
+      <Card className="mt-2 border-border/75 bg-card/90 shadow-xs">
         <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5 pt-2.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <ImageIcon size={13} className="shrink-0 text-primary" />
@@ -35,12 +37,25 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
               {t('Imágenes de escenas', 'Scene images')}
             </CardTitle>
           </div>
-          <Badge variant="outline" className="px-1.5 py-0 font-mono text-[9px]">
-            {readyCount}/{part.items.length}
-          </Badge>
+          <div className="flex shrink-0 items-center gap-1">
+            {errorCount > 0 && (
+              <Badge variant="outline" className="border-destructive/40 bg-destructive/10 px-1.5 py-0 font-mono text-[9px] text-destructive">
+                {errorCount} {t('error', 'err')}
+              </Badge>
+            )}
+            <Badge variant="outline" className="px-1.5 py-0 font-mono text-[9px]">
+              {readyCount}/{part.items.length}
+            </Badge>
+          </div>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-2 gap-2 pb-2.5 pt-0 sm:grid-cols-3">
+        <CardContent
+          className={
+            isVertical
+              ? 'grid grid-cols-2 gap-2 pb-2.5 pt-0 sm:grid-cols-4'
+              : 'grid grid-cols-2 gap-2 pb-2.5 pt-0 sm:grid-cols-3'
+          }
+        >
           {part.items.map((item, idx) => {
             const aspect = item.w && item.h ? `${item.w} / ${item.h}` : '16 / 9'
             const thumbSrc = resolveAssetSrc(item.thumbPath)
@@ -49,7 +64,7 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
             return (
               <div
                 key={item.sceneId}
-                className="group relative overflow-hidden rounded-lg border border-border/70 bg-secondary/35"
+                className="group relative overflow-hidden rounded-xl border border-border/70 bg-secondary/35 transition-all duration-300"
                 style={{ aspectRatio: aspect }}
               >
                 {item.status === 'ready' && thumbSrc ? (
@@ -58,7 +73,7 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
                       type="button"
                       onClick={() => setPreviewItem(item)}
                       aria-label={`${t('Ver imagen', 'View image')} ${label}`}
-                      className="block h-full w-full cursor-pointer p-0 border-0 bg-transparent"
+                      className="block h-full w-full cursor-pointer border-0 bg-transparent p-0"
                     >
                       <img
                         src={thumbSrc}
@@ -67,18 +82,18 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
                         height={item.h ?? 144}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                        className="h-full w-full object-cover transition-all duration-500 animate-in fade-in zoom-in-95 group-hover:scale-[1.04]"
                       />
                     </button>
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-1.5 py-1">
-                      <span className="truncate text-[9px] font-medium text-white">{label}</span>
-                      <div className="pointer-events-auto flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 py-1.5">
+                      <span className="truncate text-[9.5px] font-medium text-white">{label}</span>
+                      <div className="pointer-events-auto flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                         <button
                           type="button"
                           title={t('Ver en grande', 'View full size')}
                           aria-label={t('Ver en grande', 'View full size')}
                           onClick={() => setPreviewItem(item)}
-                          className="inline-flex size-5 items-center justify-center rounded bg-black/60 text-white hover:bg-black/80 cursor-pointer"
+                          className="inline-flex size-5 items-center justify-center rounded-md bg-black/65 text-white hover:bg-black/85 cursor-pointer"
                         >
                           <Expand size={10} />
                         </button>
@@ -88,7 +103,7 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
                             title={t('Regenerar escena', 'Regenerate scene')}
                             aria-label={t('Regenerar escena', 'Regenerate scene')}
                             onClick={() => onRegenerateScene(item.sceneId)}
-                            className="inline-flex size-5 items-center justify-center rounded bg-black/60 text-white hover:bg-black/80 cursor-pointer"
+                            className="inline-flex size-5 items-center justify-center rounded-md bg-black/65 text-white hover:bg-black/85 cursor-pointer"
                           >
                             <RotateCcw size={10} />
                           </button>
@@ -97,16 +112,22 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
                     </div>
                   </>
                 ) : item.status === 'error' ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center">
-                    <AlertCircle size={14} className="text-destructive" />
-                    <span className="text-[9.5px] text-destructive">{t('Error', 'Error')}</span>
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-destructive/[0.06] p-2 text-center">
+                    <AlertCircle size={15} className="shrink-0 text-destructive" />
+                    <span className="truncate w-full text-[9.5px] font-semibold text-foreground">{label}</span>
+                    <span
+                      className="line-clamp-2 text-[8.5px] leading-tight text-destructive/90"
+                      title={item.error}
+                    >
+                      {item.error || t('No se pudo generar', 'Generation failed')}
+                    </span>
                     {onRegenerateScene && (
                       <Button
                         type="button"
                         variant="outline"
                         size="xs"
                         onClick={() => onRegenerateScene(item.sceneId)}
-                        className="h-5 gap-1 px-1.5 text-[9px]"
+                        className="mt-0.5 h-5 gap-1 px-1.5 text-[9px]"
                       >
                         <RotateCcw size={9} />
                         {t('Reintentar', 'Retry')}
@@ -117,10 +138,18 @@ export const ImageGrid = memo(function ImageGrid({ part, onRegenerateScene }: Im
                   <div
                     role="status"
                     aria-label={`${t('Generando', 'Generating')} ${label}`}
-                    className="flex h-full w-full animate-pulse flex-col items-center justify-center gap-1 bg-muted/60 p-2"
+                    className="relative flex h-full w-full flex-col items-center justify-center gap-1.5 overflow-hidden bg-gradient-to-br from-primary/[0.08] via-secondary/60 to-primary/[0.04] p-2"
                   >
-                    <ImageIcon size={14} className="text-muted-foreground/50" />
-                    <span className="truncate text-[9px] text-muted-foreground">{label}</span>
+                    <div className="pointer-events-none absolute inset-0 -translate-x-full animate-[shimmer_2s_infinite] bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+                    <span className="relative flex size-7 items-center justify-center rounded-full bg-primary/12 text-primary animate-pulse">
+                      <Sparkles size={13} />
+                    </span>
+                    <span className="relative truncate max-w-full text-[9.5px] font-medium text-foreground/85">
+                      {label}
+                    </span>
+                    <span className="relative text-[8.5px] text-muted-foreground shimmer">
+                      {t('Creando…', 'Creating…')}
+                    </span>
                   </div>
                 )}
               </div>

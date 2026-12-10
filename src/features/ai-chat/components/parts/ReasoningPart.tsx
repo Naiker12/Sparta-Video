@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react'
-import { CheckCircle2, LoaderCircle, Square } from 'lucide-react'
+import { CheckCircle2, LoaderCircle } from 'lucide-react'
 import {
   Trace,
   TraceCollapsible,
@@ -40,7 +40,6 @@ export interface ReasoningPartProps {
 export const ReasoningPart = memo(function ReasoningPart({
   part,
   activeModelLabel,
-  onStop,
 }: ReasoningPartProps) {
   const isStreaming = Boolean(part.isStreaming)
   const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined)
@@ -101,36 +100,10 @@ export const ReasoningPart = memo(function ReasoningPart({
     >
       <Trace>
         {!hasDetails ? (
-          <div className="flex items-center justify-between gap-2">
-            {headerLine}
-            {isStreaming && onStop && (
-              <button
-                type="button"
-                onClick={onStop}
-                aria-label={t('Detener', 'Stop')}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
-              >
-                <Square size={9} />
-                {t('Detener', 'Stop')}
-              </button>
-            )}
-          </div>
+          headerLine
         ) : (
           <TraceCollapsible open={userOpen ?? isStreaming} onOpenChange={setUserOpen}>
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <TraceCollapsibleTrigger className="min-w-0 flex-1">{headerLine}</TraceCollapsibleTrigger>
-              {isStreaming && onStop && (
-                <button
-                  type="button"
-                  onClick={onStop}
-                  aria-label={t('Detener', 'Stop')}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
-                >
-                  <Square size={9} />
-                  {t('Detener', 'Stop')}
-                </button>
-              )}
-            </div>
+            <TraceCollapsibleTrigger className="min-w-0">{headerLine}</TraceCollapsibleTrigger>
             <TraceCollapsibleContent className="space-y-1.5">
               {part.phases.length > 0 && (
                 <Trace>

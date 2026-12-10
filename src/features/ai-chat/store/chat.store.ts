@@ -29,7 +29,7 @@ export interface AIChatStoreState {
   resetForProject: (projectKey: string) => void
   hydrateMessages: (messages: ChatMessageModel[]) => void
   upsertMessage: (message: ChatMessageModel) => void
-  startRun: (runId: string, assistantMessageId: string) => void
+  startRun: (runId: string, assistantMessageId: string, options?: { skipInitialReasoning?: boolean }) => void
   dispatchAgentEvent: (event: AgentEvent) => void
   finishActiveRun: () => ChatMessageModel | null
   setExportProgress: (part: ExportPartData | null, cancelFn?: (() => void) | null) => void
@@ -168,22 +168,24 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
       }
     }),
 
-  startRun: (runId, assistantMessageId) =>
+  startRun: (runId, assistantMessageId, options) =>
     set((state) => {
       const placeholder: ChatMessageModel = {
         id: assistantMessageId,
         role: 'assistant',
         runId,
         streaming: true,
-        parts: [
-          {
-            id: `${assistantMessageId}:reasoning`,
-            type: 'reasoning',
-            text: '',
-            phases: [{ phase: 'readingContext' }],
-            isStreaming: true,
-          },
-        ],
+        parts: options?.skipInitialReasoning
+          ? []
+          : [
+              {
+                id: `${assistantMessageId}:reasoning`,
+                type: 'reasoning',
+                text: '',
+                phases: [{ phase: 'readingContext' }],
+                isStreaming: true,
+              },
+            ],
       }
       const exists = Boolean(state.messagesById[assistantMessageId])
       return {
@@ -325,8 +327,15 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
             parts: upsertImageBatchPart(msg.parts, msg.id, (batch) => {
               const items = [...batch.items]
               const idx = items.findIndex((i) => i.sceneId === event.scene_id)
-              if (idx >= 0) items[idx] = { ...items[idx], status: 'pending' }
-              else items.push({ sceneId: event.scene_id, status: 'pending' })
+              const nextItem = {
+                sceneId: event.scene_id,
+                label: event.label ?? items[idx]?.label,
+                status: 'pending' as const,
+                w: event.w ?? items[idx]?.w,
+                h: event.h ?? items[idx]?.h,
+              }
+              if (idx >= 0) items[idx] = nextItem
+              else items.push(nextItem)
               return { ...batch, items }
             }),
           }
@@ -341,11 +350,34 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
               const idx = items.findIndex((i) => i.sceneId === event.scene_id)
               const nextItem = {
                 sceneId: event.scene_id,
+                label: items[idx]?.label,
                 status: 'ready' as const,
                 assetId: event.asset_id,
                 thumbPath: event.thumb_path,
                 w: event.w,
                 h: event.h,
+              }
+              if (idx >= 0) items[idx] = nextItem
+              else items.push(nextItem)
+              return { ...batch, items }
+            }),
+          }
+          break
+        }
+
+        case 'image_failed': {
+          nextMsg = {
+            ...msg,
+            parts: upsertImageBatchPart(msg.parts, msg.id, (batch) => {
+              const items = [...batch.items]
+              const idx = items.findIndex((i) => i.sceneId === event.scene_id)
+              const nextItem = {
+                sceneId: event.scene_id,
+                label: items[idx]?.label,
+                status: 'error' as const,
+                error: event.error,
+                w: items[idx]?.w,
+                h: items[idx]?.h,
               }
               if (idx >= 0) items[idx] = nextItem
               else items.push(nextItem)

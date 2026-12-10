@@ -4,8 +4,7 @@ import { MessageView } from './MessageView'
 import type { ChatMessageModel } from '../types'
 
 describe('MessageView', () => {
-  it('renders live reasoning, running tool with progress, and text parts', () => {
-    const onStop = vi.fn()
+  it('renders live reasoning, running tool with progress, and text parts without duplicate stop button', () => {
     const message: ChatMessageModel = {
       id: 'm1',
       role: 'assistant',
@@ -34,15 +33,13 @@ describe('MessageView', () => {
       ],
     }
 
-    render(<MessageView message={message} context={{ onStop }} />)
+    render(<MessageView message={message} context={{ activeModelLabel: 'Gemini 2.5 Flash' }} />)
 
     expect(screen.getByText('Revisando la pista V1')).toBeInTheDocument()
     expect(screen.getByText('Aplicaré un corte en el segundo 3.')).toBeInTheDocument()
     expect(screen.getByText('60%')).toBeInTheDocument()
-
-    const stopBtn = screen.getByRole('button', { name: /Detener|Stop/i })
-    fireEvent.click(stopBtn)
-    expect(onStop).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Gemini 2.5 Flash')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Detener|Stop/i })).not.toBeInTheDocument()
   })
 
   it('renders ErrorPart with retry action and expandable code details', () => {

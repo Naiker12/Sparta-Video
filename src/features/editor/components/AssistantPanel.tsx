@@ -49,7 +49,7 @@ import { startAgentRun } from '../../ai-chat/hooks/useAgentRun'
 import { useStreamBuffer } from '../../ai-chat/hooks/useStreamBuffer'
 import { useAIChatStore } from '../../ai-chat/store/chat.store'
 import { selectActiveRun } from '../../ai-chat/store/selectors'
-import { chatEntryToMessage, messageToChatEntry } from '../../ai-chat/types'
+import { chatEntryToMessage, messageToChatEntry, type MessagePart } from '../../ai-chat/types'
 import {
   CHAT_MEMORY_WINDOW,
   deleteThreadFromDb,
@@ -685,7 +685,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     activeRequestIdRef.current = runId
     abortControllerRef.current = controller
     const store = useAIChatStore.getState()
-    store.startRun(runId, assistantMsgId)
+    store.startRun(runId, assistantMsgId, { skipInitialReasoning: true })
     setRequesting(true)
     try {
       const result = await runChatProductionPipeline({
@@ -701,10 +701,17 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         persist([...messages, entry])
       }
       if (!controller.signal.aborted) {
-        toast.success(
-          t('Producción completada en el chat', 'Production completed in chat'),
-          { description: `${result.imagesCreated} img · ${result.audioCreated ? 'voz IA' : 'sin voz'} · +${result.clipsAdded} clips` },
-        )
+        if (result.imagesCreated === 0 && result.audioCreated) {
+          toast.warning(
+            t('Voz y timeline listos · 0 imágenes generadas', 'Voice & timeline ready · 0 images generated'),
+            { description: t('Revisa la cuota/facturación de tu modelo de imagen o pulsa Reintentar en cada escena.', 'Check your image model quota/billing or click Retry on each scene.') },
+          )
+        } else {
+          toast.success(
+            t('Producción completada en el chat', 'Production completed in chat'),
+            { description: `${result.imagesCreated} img · ${result.audioCreated ? 'voz IA' : 'sin voz'} · +${result.clipsAdded} clips` },
+          )
+        }
       }
     } catch (reason) {
       if (!controller.signal.aborted) {
@@ -904,6 +911,89 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     const token = `@clip[${clip.id}:${clip.title}] `
     setDraft((prev) => (prev ? `${prev.trimEnd()} ${token}` : token))
     setContextMenuOpen(false)
+  }
+
+  const renderProductionSubagent = (parts: MessagePart[], isRunning: boolean) => {
+    const resolveModelName = (taskKey: string | undefined) => {
+      if (!taskKey) return t('Sin asignar', 'Unassigned')
+      const idx = taskKey.indexOf('::')
+      if (idx < 0) return taskKey
+      const pId = taskKey.slice(0, idx)
+      const mId = taskKey.slice(idx + 2)
+      return registry.profiles.find((p) => p.id === pId)?.models.find((m) => m.id === mId)?.name ?? mId
+    }
+    const imageBatch = parts.find((p) => p.type === 'image_batch')
+    const totalImages = imageBatch?.type === 'image_batch' ? imageBatch.items.length : 0
+    const readyImages = imageBatch?.type === 'image_batch' ? imageBatch.items.filter((i) => i.status === 'ready').length : 0
+    const failedImages = imageBatch?.type === 'image_batch' ? imageBatch.items.filter((i) => i.status === 'error').length : 0
+    const allImagesSettled = totalImages > 0 && readyImages + failedImages === totalImages
+    const allImagesFailed = totalImages > 0 && failedImages === totalImages
+    const hasAudio = parts.some((p) => p.type === 'audio')
+    const diffPart = parts.find((p) => p.type === 'timeline_diff')
+    const hasDiff = !!diffPart
+
+    const visualStatus =
+      allImagesFailed
+        ? 'error'
+        : allImagesSettled
+          ? 'complete'
+          : isRunning
+            ? 'running'
+            : totalImages > 0
+              ? 'error'
+              : 'pending'
+    const voiceStatus = hasAudio ? 'complete' : isRunning && allImagesSettled ? 'running' : 'pending'
+    const editorStatus = hasDiff ? 'complete' : isRunning && hasAudio ? 'running' : 'pending'
+    const overallStatus = isRunning
+      ? 'running'
+      : allImagesFailed && !hasAudio && !hasDiff
+        ? 'error'
+        : 'complete'
+
+    const summaryModel = isRunning
+      ? selected?.model.name
+      : `${readyImages}/${totalImages} img${hasAudio ? ' · voz IA' : ''}${diffPart?.type === 'timeline_diff' ? ` · +${diffPart.added} clips` : ''}`
+
+    return (
+      <Subagent
+        className="mb-2"
+        defaultOpen={isRunning}
+        name={t('Orquestador de producción', 'Production orchestrator')}
+        model={summaryModel}
+        task={t('Subagentes: guion → imágenes → voz → montaje en timeline', 'Subagents: script → images → voice → timeline edit')}
+        status={overallStatus}
+        steps={[
+          {
+            id: 'director',
+            label: t('Director · Escaleta aprobada', 'Director · Approved script'),
+            model: selected?.model.name,
+            status: 'complete',
+          },
+          {
+            id: 'visual',
+            label:
+              allImagesFailed
+                ? t(`Visual · Sin imágenes (0/${totalImages})`, `Visual · No images (0/${totalImages})`)
+                : allImagesSettled
+                  ? t(`Visual · ${readyImages}/${totalImages} escenas listas`, `Visual · ${readyImages}/${totalImages} scenes ready`)
+                  : t(`Visual · Generando escenas (${readyImages}/${totalImages})`, `Visual · Generating scenes (${readyImages}/${totalImages})`),
+            model: resolveModelName(registry.assignments.image),
+            status: visualStatus,
+          },
+          {
+            id: 'voice',
+            label: hasAudio ? t('Voz · Locución lista', 'Voice · Narration ready') : t('Voz · Locución TTS', 'Voice · TTS narration'),
+            model: resolveModelName(registry.assignments.voice),
+            status: voiceStatus,
+          },
+          {
+            id: 'editor',
+            label: hasDiff ? t('Montador · Timeline actualizado', 'Editor · Timeline updated') : t('Montador · Timeline y subtítulos', 'Editor · Timeline & captions'),
+            status: editorStatus,
+          },
+        ]}
+      />
+    )
   }
 
   return <aside className={`assistant-panel relative ${open ? '' : 'hidden'}`}>
@@ -1177,6 +1267,9 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 }
               : baseModel
           const rendersScriptCard = displayModel.parts.some((p) => p.type === 'script')
+          const isProductionMessage =
+            message.role === 'assistant' &&
+            displayModel.parts.some((p) => p.type === 'image_batch' || p.type === 'timeline_diff')
 
           return (
             <Message from={message.role} data-message-id={message.id} key={message.id}>
@@ -1186,6 +1279,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 </MessageAvatar>
               )}
               <MessageContent from={message.role}>
+                {isProductionMessage && renderProductionSubagent(displayModel.parts, false)}
                 <MessageView
                   message={displayModel}
                   context={{
@@ -1272,56 +1366,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               <IconNleAssistant size={12} />
             </MessageAvatar>
             <MessageContent from="assistant">
-              {activeRun.runId.startsWith('prod-') && (() => {
-                const resolveModelName = (taskKey: string | undefined) => {
-                  if (!taskKey) return t('Sin asignar', 'Unassigned')
-                  const idx = taskKey.indexOf('::')
-                  if (idx < 0) return taskKey
-                  const pId = taskKey.slice(0, idx)
-                  const mId = taskKey.slice(idx + 2)
-                  return registry.profiles.find((p) => p.id === pId)?.models.find((m) => m.id === mId)?.name ?? mId
-                }
-                const hasImages = streamingMessage.parts.some((p) => p.type === 'image_batch')
-                const allImagesReady = streamingMessage.parts.some(
-                  (p) => p.type === 'image_batch' && p.items.length > 0 && p.items.every((i) => i.status === 'ready'),
-                )
-                const hasAudio = streamingMessage.parts.some((p) => p.type === 'audio')
-                const hasDiff = streamingMessage.parts.some((p) => p.type === 'timeline_diff')
-                return (
-                  <Subagent
-                    className="mb-2"
-                    name={t('Orquestador de producción', 'Production orchestrator')}
-                    model={selected?.model.name}
-                    task={t('Ejecutando subagentes: guion → imágenes → voz → montaje en timeline', 'Running subagents: script → images → voice → timeline edit')}
-                    status="running"
-                    steps={[
-                      {
-                        id: 'director',
-                        label: t('Director · Escaleta aprobada', 'Director · Approved script'),
-                        model: selected?.model.name,
-                        status: 'complete',
-                      },
-                      {
-                        id: 'visual',
-                        label: t('Visual · Generando escenas', 'Visual · Generating scenes'),
-                        model: resolveModelName(registry.assignments.image),
-                        status: allImagesReady ? 'complete' : hasImages ? 'running' : 'running',
-                      },
-                      {
-                        id: 'voice',
-                        label: t('Voz · Locución TTS', 'Voice · TTS narration'),
-                        model: resolveModelName(registry.assignments.voice),
-                        status: hasAudio ? 'complete' : allImagesReady ? 'running' : 'pending',
-                      },
-                      {
-                        id: 'editor',
-                        label: t('Montador · Timeline y subtítulos', 'Editor · Timeline & captions'),
-                        status: hasDiff ? 'complete' : hasAudio ? 'running' : 'pending',
-                      },
-                    ]}
-                  />
-                )
-              })()}
+              {activeRun.runId.startsWith('prod-') && renderProductionSubagent(streamingMessage.parts, true)}
               <MessageView
                 message={streamingMessage}
                 context={{
