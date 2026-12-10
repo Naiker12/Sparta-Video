@@ -9,6 +9,7 @@ import {
   Clapperboard,
   Copy,
   LockKeyhole,
+  Maximize2,
   MessageSquare,
   Mic2,
   Pencil,
@@ -43,6 +44,7 @@ import {
 import { ProposalActionCard, VideoGuideCard } from './AssistantCards'
 import { MessageView } from '../../ai-chat/components/MessageView'
 import { VirtualizedMessageList } from '../../ai-chat/components/MessageList'
+import { SubagentStudioWindow, type SubagentCardModel } from '../../ai-chat/components/SubagentStudioWindow'
 import { ExportCard } from '../../ai-chat/components/parts/QueuePart'
 import { getVisibleAssistantText } from '../../ai-chat/components/parts/markdown'
 import { startAgentRun } from '../../ai-chat/hooks/useAgentRun'
@@ -57,6 +59,7 @@ import {
   saveThreadMessagesToDb,
 } from '../../ai-chat/services/chat-history-db'
 import {
+  describeSceneImageError,
   generateSceneImageAsset,
   guideToScriptPart,
   runChatProductionPipeline,
@@ -190,6 +193,8 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingDraft, setEditingDraft] = useState('')
   const [retryingMessageId, setRetryingMessageId] = useState<string | null>(null)
+  const [subagentWindowOpen, setSubagentWindowOpen] = useState(false)
+  const [subagentInspectParts, setSubagentInspectParts] = useState<MessagePart[]>([])
   const [quickFormat, setQuickFormat] = useState<'9:16' | '16:9' | '1:1'>('9:16')
   const [quickDuration, setQuickDuration] = useState<'15s' | '30s' | '60s'>('30s')
   const [hasOlderMessages, setHasOlderMessages] = useState(false)
@@ -553,7 +558,11 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               }
               reasoningStreamBuf.flushNow()
               textStreamBuf.flushNow()
-              useAIChatStore.getState().dispatchAgentEvent(event)
+              useAIChatStore.getState().dispatchAgentEvent(
+                event.type === 'phase' && event.phase === 'waitingProvider'
+                  ? { ...event, detail: candidate.model.name }
+                  : event,
+              )
             },
           })
           reasoningStreamBuf.flushNow()
@@ -717,6 +726,8 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     abortControllerRef.current = controller
     const store = useAIChatStore.getState()
     store.startRun(runId, assistantMsgId, { skipInitialReasoning: true })
+    setSubagentInspectParts([])
+    setSubagentWindowOpen(true)
     setRequesting(true)
     try {
       const result = await runChatProductionPipeline({
@@ -724,6 +735,9 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         scenes,
         objective,
         options: prodOptions,
+        scriptModel: baseMessages.find((entry) => entry.id === sourceMessageId)?.parts
+          ?.find((part) => part.type === 'reasoning')?.phases
+          .find((step) => step.phase === 'waitingProvider')?.detail,
         signal: controller.signal,
         onEvent: (event) => useAIChatStore.getState().dispatchAgentEvent(event),
       })
@@ -741,14 +755,17 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
           }
         })
         const entry = messageToChatEntry({ ...finishedModel, parts: settledParts, streaming: false })
+        setSubagentInspectParts(settledParts)
         persist([...baseMessages, entry])
       }
       if (!controller.signal.aborted) {
-        if (result.imagesCreated === 0 && result.audioCreated) {
+        if (result.imagesCreated === 0 && result.audioCreated && finishedModel?.parts.some((part) => part.type === 'image_batch')) {
           toast.warning(
-            t('Voz y timeline listos · 0 imágenes generadas', 'Voice & timeline ready · 0 images generated'),
-            { description: t('Revisa la cuota/facturación de tu modelo de imagen o pulsa Reintentar en cada escena.', 'Check your image model quota/billing or click Retry on each scene.') },
+            t('Locución lista · 0 imágenes generadas', 'Narration ready · 0 images generated'),
+            { description: t('Consulta el motivo en Imágenes de escenas.', 'See Scene images for the cause.') },
           )
+        } else if (finishedModel?.parts.some((part) => part.type === 'production' && part.stages.some((stage) => stage.status === 'partial' || stage.status === 'error'))) {
+          toast.warning(t('La producción terminó con errores', 'Production finished with errors'))
         } else {
           toast.success(
             t('Producción completada en el chat', 'Production completed in chat'),
@@ -788,21 +805,6 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       duration_ms: 3500,
       visual_prompt: imgItem?.label || sceneId,
       narration: '',
-    }
-  }
-
-  const formatSceneError = (reason: unknown): { isQuota: boolean; short: string; full: string } => {
-    const full =
-      reason instanceof Error
-        ? reason.message
-        : typeof reason === 'string' && reason.trim()
-          ? reason.trim()
-          : t('No se pudo regenerar la escena', 'Could not regenerate scene')
-    const isQuota = isQuotaOrModelUnavailableError(full)
-    return {
-      isQuota,
-      short: isQuota ? t('Cuota agotada o facturación requerida', 'Quota exceeded or billing required') : full.slice(0, 90),
-      full,
     }
   }
 
@@ -847,7 +849,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       persist(updatedMessages)
       toast.success(t('Escena regenerada', 'Scene regenerated'), { id: toastId })
     } catch (reason) {
-      const { short, full } = formatSceneError(reason)
+      const { short, full } = describeSceneImageError(reason)
       const updatedMessages = pendingMessages.map((entry) => {
         if (entry.id !== messageId || !entry.parts) return entry
         return {
@@ -898,12 +900,12 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     })
     persist(workingMessages)
     let succeeded = 0
-    let lastErr: { isQuota: boolean; short: string; full: string } | null = null
+    let lastErr: ReturnType<typeof describeSceneImageError> | null = null
 
     try {
       for (let i = 0; i < sceneIds.length; i += 1) {
         const sceneId = sceneIds[i]
-        if (lastErr?.isQuota) {
+        if (lastErr?.blocksBatch) {
           workingMessages = workingMessages.map((entry) => {
             if (entry.id !== messageId || !entry.parts) return entry
             return {
@@ -914,7 +916,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                       ...part,
                       items: part.items.map((existing) =>
                         existing.sceneId === sceneId
-                          ? { ...existing, status: 'error' as const, error: lastErr!.short }
+                          ? { ...existing, status: 'skipped' as const, error: t('Pendiente de reintento tras el fallo anterior', 'Awaiting retry after the previous failure') }
                           : existing,
                       ),
                     }
@@ -945,7 +947,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
           })
           persist(workingMessages)
         } catch (reason) {
-          lastErr = formatSceneError(reason)
+          lastErr = describeSceneImageError(reason)
           workingMessages = workingMessages.map((entry) => {
             if (entry.id !== messageId || !entry.parts) return entry
             return {
@@ -1170,14 +1172,16 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     setContextMenuOpen(false)
   }
 
-  const renderProductionSubagent = (parts: MessagePart[], isRunning: boolean) => {
-    const resolveModelName = (taskKey: string | undefined) => {
-      if (!taskKey) return t('Sin asignar', 'Unassigned')
+  const buildSubagentCards = (parts: MessagePart[], isRunning: boolean): SubagentCardModel[] => {
+    const resolveModelInfo = (taskKey: string | undefined) => {
+      if (!taskKey) return { name: t('Sin asignar', 'Unassigned'), kind: undefined }
       const idx = taskKey.indexOf('::')
-      if (idx < 0) return taskKey
+      if (idx < 0) return { name: taskKey, kind: undefined }
       const pId = taskKey.slice(0, idx)
       const mId = taskKey.slice(idx + 2)
-      return registry.profiles.find((p) => p.id === pId)?.models.find((m) => m.id === mId)?.name ?? mId
+      const prof = registry.profiles.find((p) => p.id === pId)
+      const mod = prof?.models.find((m) => m.id === mId)
+      return { name: mod?.name ?? mId, kind: prof?.kind }
     }
     const imageBatch = parts.find((p) => p.type === 'image_batch')
     const imageItems = imageBatch?.type === 'image_batch' ? imageBatch.items : []
@@ -1196,7 +1200,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     const diffPart = parts.find((p) => p.type === 'timeline_diff')
     const hasDiff = !!diffPart
 
-    const visualStatus =
+    const visualStatus: SubagentCardModel['status'] =
       allImagesFailed
         ? 'error'
         : allImagesSettled
@@ -1206,74 +1210,147 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             : totalImages > 0
               ? 'error'
               : 'pending'
-    const voiceStatus = hasAudio ? 'complete' : isRunning && allImagesSettled ? 'running' : 'pending'
-    const editorStatus = hasDiff ? 'complete' : isRunning && hasAudio ? 'running' : 'pending'
+    const voiceStatus: SubagentCardModel['status'] = hasAudio
+      ? 'complete'
+      : isRunning && (allImagesSettled || totalImages === 0)
+        ? 'running'
+        : 'pending'
+    const editorStatus: SubagentCardModel['status'] = hasDiff
+      ? 'complete'
+      : isRunning && hasAudio
+        ? 'running'
+        : 'pending'
+
+    const imgInfo = resolveModelInfo(registry.assignments.image)
+    const voiceInfo = resolveModelInfo(registry.assignments.voice)
+
+    return [
+      {
+        id: 'director',
+        role: t('Director', 'Director'),
+        action: t('Escaleta aprobada', 'Approved script'),
+        modelName: selected?.model.name ?? t('Guion', 'Script'),
+        providerKind: selected?.profile.kind,
+        detail: totalImages > 0 ? `${totalImages} ${t('escenas', 'scenes')}` : undefined,
+        status: 'complete',
+      },
+      {
+        id: 'visual',
+        role: t('Visual', 'Visual'),
+        action:
+          allImagesFailed || (!isRunning && readyImages === 0 && totalImages > 0)
+            ? t(`Sin imágenes (0/${totalImages})`, `No images (0/${totalImages})`)
+            : allImagesSettled || (!isRunning && readyImages > 0)
+              ? t(`${readyImages}/${totalImages} escenas listas`, `${readyImages}/${totalImages} scenes ready`)
+              : activeImage?.label
+                ? activeImage.label
+                : t(`Generando (${readyImages}/${totalImages})`, `Generating (${readyImages}/${totalImages})`),
+        modelName: imgInfo.name,
+        providerKind: imgInfo.kind,
+        detail: activeImage?.label ? `${readyImages + 1}/${totalImages}` : undefined,
+        status: visualStatus,
+      },
+      {
+        id: 'voice',
+        role: t('Voz', 'Voice'),
+        action: hasAudio
+          ? t('Locución lista', 'Narration ready')
+          : voiceStatus === 'running'
+            ? t('Sintetizando locución…', 'Synthesizing narration…')
+            : t('Locución TTS', 'TTS narration'),
+        modelName: voiceInfo.name,
+        providerKind: voiceInfo.kind,
+        detail: audioDurLabel,
+        status: voiceStatus,
+      },
+      {
+        id: 'editor',
+        role: t('Montador', 'Editor'),
+        action: hasDiff
+          ? t('Timeline actualizado', 'Timeline updated')
+          : editorStatus === 'running'
+            ? t('Colocando clips y subtítulos…', 'Placing clips & captions…')
+            : t('Timeline y subtítulos', 'Timeline & captions'),
+        modelName: 'Sparta NLE',
+        detail: diffPart?.type === 'timeline_diff' ? `+${diffPart.added} clips` : undefined,
+        status: editorStatus,
+      },
+    ]
+  }
+
+  const renderProductionSubagent = (parts: MessagePart[], isRunning: boolean) => {
+    const cards = buildSubagentCards(parts, isRunning)
+    const imageBatch = parts.find((p) => p.type === 'image_batch')
+    const imageItems = imageBatch?.type === 'image_batch' ? imageBatch.items : []
+    const totalImages = imageItems.length
+    const readyImages = imageItems.filter((i) => i.status === 'ready').length
+    const allImagesFailed = totalImages > 0 && imageItems.every((i) => i.status === 'error')
+    const audioPart = parts.find((p) => p.type === 'audio')
+    const hasAudio = !!audioPart
+    const audioDurLabel =
+      audioPart?.type === 'audio' && audioPart.durationMs > 0
+        ? `${Math.floor(audioPart.durationMs / 60000)}:${String(Math.round((audioPart.durationMs % 60000) / 1000)).padStart(2, '0')}`
+        : undefined
+    const diffPart = parts.find((p) => p.type === 'timeline_diff')
+    const hasDiff = !!diffPart
     const overallStatus = isRunning
       ? 'running'
       : allImagesFailed && !hasAudio && !hasDiff
         ? 'error'
         : 'complete'
-
     const summaryModel = isRunning
       ? selected?.model.name
       : `${readyImages}/${totalImages} img${hasAudio ? ` · voz ${audioDurLabel ?? 'IA'}` : ''}${diffPart?.type === 'timeline_diff' ? ` · +${diffPart.added} clips` : ''}`
 
     return (
-      <Subagent
-        className="mb-2"
-        defaultOpen={isRunning}
-        name={t('Orquestador de producción', 'Production orchestrator')}
-        model={summaryModel}
-        task={t('Subagentes: guion → imágenes → voz → montaje en timeline', 'Subagents: script → images → voice → timeline edit')}
-        status={overallStatus}
-        steps={[
-          {
-            id: 'director',
-            label: t('Director · Escaleta aprobada', 'Director · Approved script'),
-            model: selected?.model.name,
-            detail: totalImages > 0 ? `${totalImages} ${t('escenas', 'scenes')}` : undefined,
-            status: 'complete',
-          },
-          {
-            id: 'visual',
-            label:
-              allImagesFailed || (!isRunning && readyImages === 0 && totalImages > 0)
-                ? t(`Visual · Sin imágenes (0/${totalImages})`, `Visual · No images (0/${totalImages})`)
-                : allImagesSettled || (!isRunning && readyImages > 0)
-                  ? t(`Visual · ${readyImages}/${totalImages} escenas listas`, `Visual · ${readyImages}/${totalImages} scenes ready`)
-                  : activeImage?.label
-                    ? t(`Visual · ${activeImage.label}`, `Visual · ${activeImage.label}`)
-                    : t(`Visual · Generando escenas (${readyImages}/${totalImages})`, `Visual · Generating scenes (${readyImages}/${totalImages})`),
-            model: resolveModelName(registry.assignments.image),
-            status: visualStatus,
-          },
-          {
-            id: 'voice',
-            label: hasAudio
-              ? t('Voz · Locución lista', 'Voice · Narration ready')
-              : voiceStatus === 'running'
-                ? t('Voz · Sintetizando locución…', 'Voice · Synthesizing narration…')
-                : t('Voz · Locución TTS', 'Voice · TTS narration'),
-            model: resolveModelName(registry.assignments.voice),
-            detail: audioDurLabel,
-            status: voiceStatus,
-          },
-          {
-            id: 'editor',
-            label: hasDiff
-              ? t('Montador · Timeline actualizado', 'Editor · Timeline updated')
-              : editorStatus === 'running'
-                ? t('Montador · Colocando clips y subtítulos…', 'Editor · Placing clips & captions…')
-                : t('Montador · Timeline y subtítulos', 'Editor · Timeline & captions'),
-            detail: diffPart?.type === 'timeline_diff' ? `+${diffPart.added} clips` : undefined,
-            status: editorStatus,
-          },
-        ]}
-      />
+      <div className="mb-2 flex items-start justify-between gap-1">
+        <Subagent
+          className="my-0 min-w-0 flex-1"
+          defaultOpen={isRunning}
+          name={t('Orquestador de producción', 'Production orchestrator')}
+          model={summaryModel}
+          task={t('Subagentes: guion → imágenes → voz → montaje en timeline', 'Subagents: script → images → voice → timeline edit')}
+          status={overallStatus}
+          steps={cards.map((c) => ({
+            id: c.id,
+            label: `${c.role} · ${c.action}`,
+            model: c.modelName,
+            detail: c.detail,
+            status: c.status,
+          }))}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            setSubagentInspectParts(parts)
+            setSubagentWindowOpen(true)
+          }}
+          title={t('Abrir ventana de Subagentes', 'Open Subagents window')}
+          aria-label={t('Abrir ventana de Subagentes', 'Open Subagents window')}
+          className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
+        >
+          <Maximize2 size={11} />
+        </button>
+      </div>
     )
   }
 
+  const isProdStreaming = Boolean(requesting && activeRun?.runId.startsWith('prod-') && streamingMessage)
+  const activeSubagentParts = isProdStreaming && streamingMessage ? streamingMessage.parts : subagentInspectParts
+
   return <aside className={`assistant-panel relative ${open ? '' : 'hidden'}`}>
+    <SubagentStudioWindow
+      open={subagentWindowOpen}
+      isRunning={isProdStreaming}
+      agents={buildSubagentCards(activeSubagentParts, isProdStreaming)}
+      parts={activeSubagentParts}
+      onClose={() => setSubagentWindowOpen(false)}
+      onStop={isProdStreaming ? stopCurrentRequest : undefined}
+      onPlayTimeline={() => {
+        setPlayhead(0)
+        useEditorStore.getState().setPlaying(true)
+      }}
+    />
     {historyOpen && (
       <ChatHistoryDrawer
         threads={savedThreads}
@@ -1446,16 +1523,17 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             const isEditing = editingMessageId === message.id
             return (
               <Message from="user" data-message-id={message.id} key={message.id}>
-                <div className="flex max-w-[88%] flex-col items-end">
+                <div className={isEditing ? 'w-full min-w-0 max-w-2xl' : 'flex max-w-[88%] flex-col items-end'}>
                   {isEditing ? (
-                    <div className="w-full min-w-[240px] rounded-2xl border border-primary/40 bg-card p-2.5 shadow-sm">
-                      <textarea
+                    <div className="flex flex-col gap-2">
+                      <PromptInputTextarea
                         value={editingDraft}
                         onChange={(e) => setEditingDraft(e.target.value)}
-                        rows={3}
+                        rows={6}
                         autoFocus
                         aria-label={t('Editar mensaje', 'Edit message')}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return
                           if (e.key === 'Escape') {
                             setEditingMessageId(null)
                             setEditingDraft('')
@@ -1464,13 +1542,13 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                             void resendFromUserMessage(messageIndex, editingDraft)
                           }
                         }}
-                        className="w-full resize-none rounded-lg border border-border bg-input px-2.5 py-1.5 text-[12px] leading-relaxed text-foreground outline-none focus:border-primary"
+                        className="min-h-36 max-h-[50vh] resize-y border-b border-border px-1 py-2 text-sm focus:border-primary"
                       />
-                      <div className="mt-2 flex items-center justify-end gap-1.5">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button
                           type="button"
                           variant="ghost"
-                          size="xs"
+                          size="sm"
                           onClick={() => {
                             setEditingMessageId(null)
                             setEditingDraft('')
@@ -1481,12 +1559,12 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                         <Button
                           type="button"
                           variant="primary"
-                          size="xs"
+                          size="sm"
                           disabled={requesting || !selected || !editingDraft.trim()}
                           onClick={() => void resendFromUserMessage(messageIndex, editingDraft)}
                           className="gap-1"
                         >
-                          <Send size={10} />
+                          <Send size={13} />
                           {t('Guardar y enviar', 'Save & send')}
                         </Button>
                       </div>
@@ -1543,6 +1621,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
           const rendersScriptCard = displayModel.parts.some((p) => p.type === 'script')
           const isProductionMessage =
             message.role === 'assistant' &&
+            !displayModel.parts.some((p) => p.type === 'production') &&
             displayModel.parts.some((p) => p.type === 'image_batch' || p.type === 'timeline_diff')
 
           return (
@@ -1652,7 +1731,6 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               <IconNleAssistant size={12} />
             </MessageAvatar>
             <MessageContent from="assistant">
-              {activeRun.runId.startsWith('prod-') && renderProductionSubagent(streamingMessage.parts, true)}
               <MessageView
                 message={streamingMessage}
                 context={{

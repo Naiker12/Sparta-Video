@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { ScriptCard } from './parts/ScriptCard'
 import { ImageGrid } from './parts/ImageGrid'
 import { TimelineDiffCard } from './parts/TimelineDiffCard'
+import { SubagentStudioWindow } from './SubagentStudioWindow'
 import { VirtualizedMessageList } from './MessageList'
 import { computeSyncedSceneDurations } from '../services/chat-production'
 import type { ImageBatchPartData, ScriptPartData } from '../types'
@@ -272,5 +273,36 @@ describe('Production sync & TimelineDiffCard actions', () => {
     expect(onExport).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Deshacer|Undo/i }))
     expect(onUndo).toHaveBeenCalledWith('cp-1')
+  })
+
+  it('renders SubagentStudioWindow with live agents, minimize/expand, and Stop action', () => {
+    const onClose = vi.fn()
+    const onStop = vi.fn()
+    render(
+      <SubagentStudioWindow
+        open
+        isRunning
+        agents={[
+          { id: 'director', role: 'Director', action: 'Escaleta aprobada', modelName: 'Gemini 2.5 Flash', providerKind: 'gemini', status: 'complete' },
+          { id: 'visual', role: 'Visual', action: 'El Gancho', modelName: 'FLUX (Gratis)', providerKind: 'pollinations', status: 'running' },
+        ]}
+        parts={[]}
+        onClose={onClose}
+        onStop={onStop}
+      />,
+    )
+
+    expect(screen.getByRole('dialog', { name: /Monitor de Subagentes IA|AI Subagents Monitor/i })).toBeInTheDocument()
+    expect(screen.getByText('FLUX (Gratis)')).toBeInTheDocument()
+
+    // Stop button triggers cancel
+    fireEvent.click(screen.getByRole('button', { name: /Detener|Stop/i }))
+    expect(onStop).toHaveBeenCalledTimes(1)
+
+    // Minimize collapses into floating status pill and expands back
+    fireEvent.click(screen.getByRole('button', { name: /Minimizar|Minimize/i }))
+    expect(screen.getByRole('status')).toHaveTextContent(/Visual · FLUX/)
+    fireEvent.click(screen.getByRole('button', { name: /Expandir ventana|Expand window/i }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })
