@@ -32,6 +32,14 @@ export interface ToolPartData {
   arguments?: unknown
 }
 
+export interface ProductionOptions {
+  generateImages: boolean
+  generateVoice: boolean
+  voiceName: string
+  generateSubtitles: boolean
+  generateMusic: boolean
+}
+
 export interface ScriptPartData {
   id: string
   type: 'script'

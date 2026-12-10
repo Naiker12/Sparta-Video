@@ -505,6 +505,8 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
         verticalLayout={verticalLayout}
         upperLayout={upperLayout}
         setChatOpen={setChatOpen}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenPreferences={() => setSettingsOpen(true)}
       />
       {settingsOpen && (
         <PreferencesSheet

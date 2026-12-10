@@ -1,6 +1,6 @@
 import { createElement, type ComponentType } from 'react'
 import type { SceneSummary } from './events'
-import type { MessagePart, PartType } from './types'
+import type { MessagePart, PartType, ProductionOptions } from './types'
 import { TextPart } from './components/parts/TextPart'
 import { ReasoningPart } from './components/parts/ReasoningPart'
 import { ToolPart } from './components/parts/ToolPart'
@@ -21,9 +21,13 @@ export interface PartRenderContext {
   onStop?: () => void
   onRetry?: () => void
   onUpdateScriptScene?: (scriptId: string, sceneId: string, patch: Partial<SceneSummary>) => void
-  onApproveScript?: (scriptId: string, scenes: SceneSummary[]) => void
+  onApproveScript?: (scriptId: string, scenes: SceneSummary[], options?: ProductionOptions) => void
   onRegenerateScene?: (sceneId: string) => void
+  onAnimateScene?: (sceneId: string) => void
+  onOpenProviderSettings?: () => void
   onUndoCheckpoint?: (checkpointId: string) => void
+  onPlayTimeline?: () => void
+  onOpenExport?: () => void
   onApproveCall?: (callId: string) => void
   onRejectCall?: (callId: string) => void
   onCancelTask?: (jobId?: string) => void
@@ -103,6 +107,8 @@ function ImageGridAdapter({
     part,
     isStreaming: context?.isStreaming,
     onRegenerateScene: context?.onRegenerateScene,
+    onAnimateScene: context?.onAnimateScene,
+    onOpenProviderSettings: context?.onOpenProviderSettings,
   })
 }
 
@@ -113,7 +119,12 @@ function TimelineDiffAdapter({
   part: Extract<MessagePart, { type: 'timeline_diff' }>
   context?: PartRenderContext
 }) {
-  return createElement(TimelineDiffCard, { part, onUndo: context?.onUndoCheckpoint })
+  return createElement(TimelineDiffCard, {
+    part,
+    onUndo: context?.onUndoCheckpoint,
+    onPlay: context?.onPlayTimeline,
+    onExport: context?.onOpenExport,
+  })
 }
 
 function ConfirmationAdapter({

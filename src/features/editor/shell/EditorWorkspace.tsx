@@ -101,6 +101,8 @@ interface EditorWorkspaceProps {
   verticalLayout: ReturnType<typeof useDefaultLayout>
   upperLayout: ReturnType<typeof useDefaultLayout>
   setChatOpen: (open: boolean) => void
+  onOpenExport?: () => void
+  onOpenPreferences?: () => void
 }
 
 export function EditorWorkspace({
@@ -181,6 +183,8 @@ export function EditorWorkspace({
   verticalLayout,
   upperLayout,
   setChatOpen,
+  onOpenExport,
+  onOpenPreferences,
 }: EditorWorkspaceProps) {
   return (
     <Group
@@ -462,6 +466,8 @@ export function EditorWorkspace({
           projectName={projectName}
           activeMode={assistantMode}
           onModeChange={setAssistantMode}
+          onOpenExport={onOpenExport}
+          onOpenPreferences={onOpenPreferences}
         />
       </Panel>
     </Group>

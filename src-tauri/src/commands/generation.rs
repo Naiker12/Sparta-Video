@@ -5,7 +5,7 @@ use serde::Serialize;
 use sparta_ai::{VideoProgressEvent, VideoProgressSink};
 use sparta_core::{
     AudioGenerationRequest, DiskVideoAssetResult, ElevenLabsVoice, GeminiTtsRequest,
-    GeneratedMediaResult, ImageGenerationRequest, VideoGenerationRequest,
+    GeneratedMediaResult, ImageGenerationRequest, ReferenceImage, VideoGenerationRequest,
 };
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -100,10 +100,31 @@ pub async fn generate_ai_image(
 #[tauri::command]
 pub async fn generate_ai_image_asset(
     state: State<'_, AppState>,
-    request: ImageGenerationRequest,
+    mut request: ImageGenerationRequest,
     scene_id: Option<String>,
+    reference_image_paths: Option<Vec<String>>,
 ) -> Result<DiskImageAssetResult, String> {
     let key = api_key_for(&request.profile_id, None).map_err(String::from)?;
+    if let Some(paths) = reference_image_paths {
+        for path_str in paths.into_iter().take(2) {
+            let p = std::path::PathBuf::from(&path_str);
+            if let Ok(meta) = fs::metadata(&p) {
+                if meta.len() > 0 && meta.len() <= 10 * 1024 * 1024 {
+                    if let Ok(raw) = fs::read(&p) {
+                        let mime = match p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+                            "jpg" | "jpeg" => "image/jpeg",
+                            "webp" => "image/webp",
+                            _ => "image/png",
+                        };
+                        request.reference_images.push(ReferenceImage {
+                            mime_type: mime.to_string(),
+                            data_base64: base64::engine::general_purpose::STANDARD.encode(&raw),
+                        });
+                    }
+                }
+            }
+        }
+    }
     let _permit = state
         .image_jobs
         .acquire()

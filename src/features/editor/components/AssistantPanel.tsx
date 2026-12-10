@@ -49,7 +49,7 @@ import { startAgentRun } from '../../ai-chat/hooks/useAgentRun'
 import { useStreamBuffer } from '../../ai-chat/hooks/useStreamBuffer'
 import { useAIChatStore } from '../../ai-chat/store/chat.store'
 import { selectActiveRun } from '../../ai-chat/store/selectors'
-import { chatEntryToMessage, messageToChatEntry, type MessagePart } from '../../ai-chat/types'
+import { chatEntryToMessage, messageToChatEntry, type MessagePart, type ProductionOptions } from '../../ai-chat/types'
 import {
   CHAT_MEMORY_WINDOW,
   deleteThreadFromDb,
@@ -107,6 +107,8 @@ type Props = {
   projectId?: string
   activeMode?: AssistantMode
   onModeChange?: (mode: AssistantMode) => void
+  onOpenExport?: () => void
+  onOpenPreferences?: () => void
 }
 type Mode = AssistantMode
 const HISTORY_LIMIT = CHAT_MEMORY_WINDOW
@@ -128,7 +130,7 @@ export const AssistantPanel = memo(function AssistantPanel(props: Props) {
   return <AssistantPanelSession key={props.projectId ?? props.projectName} {...props} />
 })
 
-function AssistantPanelSession({ open, onClose, projectName, projectId, activeMode, onModeChange }: Props) {
+function AssistantPanelSession({ open, onClose, projectName, projectId, activeMode, onModeChange, onOpenExport, onOpenPreferences }: Props) {
   const [internalMode, setInternalMode] = useState<Mode>('edit')
   const mode = activeMode ?? internalMode
   const setMode = (next: Mode) => {
@@ -677,7 +679,12 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     await resendFromUserMessage(lastUserIndex)
   }
 
-  const runProductionInChat = async (scenes: SceneSummary[], objective?: string, sourceMessageId?: string) => {
+  const runProductionInChat = async (
+    scenes: SceneSummary[],
+    objective?: string,
+    sourceMessageId?: string,
+    prodOptions?: ProductionOptions,
+  ) => {
     if (requesting || scenes.length === 0) return
     const baseMessages = sourceMessageId
       ? messages.map((entry) => {
@@ -715,6 +722,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         runId,
         scenes,
         objective,
+        options: prodOptions,
         signal: controller.signal,
         onEvent: (event) => useAIChatStore.getState().dispatchAgentEvent(event),
       })
@@ -798,6 +806,43 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : t('No se pudo regenerar la escena', 'Could not regenerate scene'), { id: toastId })
     }
+  }
+
+  const animateSceneInVideoStudio = (messageId: string, sceneId: string) => {
+    const targetEntry = messages.find((m) => m.id === messageId)
+    const scriptPart = targetEntry?.parts?.find((p) => p.type === 'script')
+    const sceneFromScript =
+      scriptPart?.type === 'script'
+        ? scriptPart.scenes.find((s) => s.scene_id === sceneId)
+        : undefined
+    const batchPart = targetEntry?.parts?.find((p) => p.type === 'image_batch')
+    const imgItem =
+      batchPart?.type === 'image_batch'
+        ? batchPart.items.find((i) => i.sceneId === sceneId)
+        : undefined
+    // Also look back for the most recent script part if this is a production message
+    const recentScript =
+      sceneFromScript ??
+      [...messages]
+        .reverse()
+        .flatMap((m) => m.parts ?? [])
+        .find((p): p is Extract<MessagePart, { type: 'script' }> => p.type === 'script')
+        ?.scenes.find((s) => s.scene_id === sceneId)
+    const plan: VideoScenePlan = {
+      id: sceneId,
+      title: recentScript?.title || imgItem?.label || sceneId,
+      durationSeconds: recentScript ? Math.max(2, Math.round(recentScript.duration_ms / 1000)) : 5,
+      prompt: recentScript?.visual_prompt || imgItem?.label || sceneId,
+      cameraMotion: 'dolly-in',
+      audioOrText: recentScript?.narration || '',
+      status: 'idle',
+    }
+    setPendingVideoScenes([plan])
+    setVideoStudioKey((k) => k + 1)
+    setMode('video')
+    toast.success(
+      t(`Escena "${plan.title}" lista en Video IA`, `Scene "${plan.title}" ready in AI Video`),
+    )
   }
 
   const selectModel = (value: string) => {
@@ -1341,16 +1386,25 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                     hasStructuredPayload,
                     handledToolNames: proposal ? HANDLED_TOOL_NAMES : undefined,
                     onRetry: isLatestAssistant ? () => void regenerateLast() : undefined,
-                    onApproveScript: (_scriptId, approvedScenes) => {
-                      void runProductionInChat(approvedScenes, guide?.objective, message.id)
+                    onApproveScript: (_scriptId, approvedScenes, prodOptions) => {
+                      void runProductionInChat(approvedScenes, guide?.objective, message.id, prodOptions)
                     },
                     onRegenerateScene: (sceneId) => {
                       void regenerateSceneInChat(message.id, sceneId)
                     },
+                    onAnimateScene: (sceneId) => {
+                      animateSceneInVideoStudio(message.id, sceneId)
+                    },
+                    onOpenProviderSettings: onOpenPreferences,
                     onUndoCheckpoint: () => {
                       useEditorStore.getState().undo()
                       toast.info(t('Cambios de timeline deshechos', 'Timeline changes undone'))
                     },
+                    onPlayTimeline: () => {
+                      setPlayhead(0)
+                      useEditorStore.getState().setPlaying(true)
+                    },
+                    onOpenExport,
                   }}
                 />
                 {guide && !rendersScriptCard && (

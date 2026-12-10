@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { ScriptCard } from './parts/ScriptCard'
 import { ImageGrid } from './parts/ImageGrid'
+import { TimelineDiffCard } from './parts/TimelineDiffCard'
 import { VirtualizedMessageList } from './MessageList'
+import { computeSyncedSceneDurations } from '../services/chat-production'
 import type { ImageBatchPartData, ScriptPartData } from '../types'
 
 describe('ScriptCard', () => {
@@ -56,10 +58,21 @@ describe('ScriptCard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Regenerar|Regenerate/i }))
     expect(onRegenerateScene).toHaveBeenCalledWith('sc-1', 's1')
 
+    // Toggle music on & select voice before approving
+    fireEvent.click(screen.getByRole('button', { name: /Música|Music/i }))
+    fireEvent.change(screen.getByLabelText(/Voz de narración|Narration voice/i), { target: { value: 'Puck' } })
+
     // Approve script
     fireEvent.click(screen.getByRole('button', { name: /Aprobar guion|Approve script/i }))
     expect(onApproveScript).toHaveBeenCalledTimes(1)
     expect(onApproveScript.mock.calls[0][1][0].title).toBe('Gancho viral')
+    expect(onApproveScript.mock.calls[0][2]).toMatchObject({
+      generateImages: true,
+      generateVoice: true,
+      voiceName: 'Puck',
+      generateSubtitles: true,
+      generateMusic: true,
+    })
   })
 })
 
@@ -106,6 +119,48 @@ describe('ImageGrid', () => {
     // Regenerate from dialog
     fireEvent.click(screen.getByRole('button', { name: /Regenerar esta escena|Regenerate this scene/i }))
     expect(onRegenerateScene).toHaveBeenCalledWith('s1')
+  })
+
+  it('triggers Animate Scene and Provider Settings callbacks when provided', () => {
+    const onAnimateScene = vi.fn()
+    const onOpenProviderSettings = vi.fn()
+    const part: ImageBatchPartData = {
+      id: 'img-batch-actions',
+      type: 'image_batch',
+      items: [
+        {
+          sceneId: 's1',
+          label: 'Escena 1',
+          status: 'ready',
+          thumbPath: 'https://example.com/t1.jpg',
+          w: 1080,
+          h: 1920,
+        },
+        {
+          sceneId: 's2',
+          label: 'Escena 2',
+          status: 'error',
+          error: 'Cuota agotada',
+          w: 1080,
+          h: 1920,
+        },
+      ],
+    }
+
+    render(
+      <ImageGrid
+        part={part}
+        isStreaming={false}
+        onAnimateScene={onAnimateScene}
+        onOpenProviderSettings={onOpenProviderSettings}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Animar escena con Video IA|Animate scene with AI Video/i }))
+    expect(onAnimateScene).toHaveBeenCalledWith('s1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Modelos|Models/i }))
+    expect(onOpenProviderSettings).toHaveBeenCalledTimes(1)
   })
 
   it('renders error state with failure reason and per-scene Retry button, and converts stale pending items when not streaming', () => {
@@ -182,5 +237,40 @@ describe('VirtualizedMessageList', () => {
     } finally {
       rectSpy.mockRestore()
     }
+  })
+})
+
+describe('Production sync & TimelineDiffCard actions', () => {
+  it('proportionally scales scene durations to match real voiceover duration', () => {
+    const scenes = [
+      { scene_id: 's1', index: 0, title: 'S1', duration_ms: 5000, visual_prompt: '', narration: '' },
+      { scene_id: 's2', index: 1, title: 'S2', duration_ms: 5000, visual_prompt: '', narration: '' },
+      { scene_id: 's3', index: 2, title: 'S3', duration_ms: 5000, visual_prompt: '', narration: '' },
+      { scene_id: 's4', index: 3, title: 'S4', duration_ms: 5000, visual_prompt: '', narration: '' },
+    ]
+    const synced = computeSyncedSceneDurations(scenes, 23.2)
+    const total = synced.reduce((acc, v) => acc + v, 0)
+    expect(total).toBeCloseTo(23.2, 1)
+    expect(synced[0]).toBeCloseTo(5.8, 1)
+  })
+
+  it('renders Play and Export buttons on TimelineDiffCard alongside Undo', () => {
+    const onPlay = vi.fn()
+    const onExport = vi.fn()
+    const onUndo = vi.fn()
+    render(
+      <TimelineDiffCard
+        part={{ id: 'diff-1', type: 'timeline_diff', checkpointId: 'cp-1', added: 5, removed: 0, changed: 0 }}
+        onPlay={onPlay}
+        onExport={onExport}
+        onUndo={onUndo}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Reproducir|Play/i }))
+    expect(onPlay).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: /Exportar|Export/i }))
+    expect(onExport).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: /Deshacer|Undo/i }))
+    expect(onUndo).toHaveBeenCalledWith('cp-1')
   })
 })

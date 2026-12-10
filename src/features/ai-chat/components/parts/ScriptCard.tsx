@@ -1,16 +1,18 @@
 import { memo, useMemo, useState } from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronRight, Clock, FileText, Pencil, RotateCcw } from 'lucide-react'
+import { Captions, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, FileText, ImageIcon, Mic2, Music2, Pencil, RotateCcw } from 'lucide-react'
 import { Badge } from '../../../../shared/ui/badge'
 import { Button } from '../../../../shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../shared/ui/card'
 import { t } from '../../../../shared/i18n/locale'
 import type { SceneSummary } from '../../events'
-import type { ScriptPartData } from '../../types'
+import type { ProductionOptions, ScriptPartData } from '../../types'
+
+const GEMINI_VOICES = ['Kore', 'Puck', 'Charon', 'Aoede', 'Fenrir'] as const
 
 export interface ScriptCardProps {
   part: ScriptPartData
   onUpdateScene?: (scriptId: string, sceneId: string, patch: Partial<SceneSummary>) => void
-  onApproveScript?: (scriptId: string, scenes: SceneSummary[]) => void
+  onApproveScript?: (scriptId: string, scenes: SceneSummary[], options?: ProductionOptions) => void
   onRegenerateScene?: (scriptId: string, sceneId: string) => void
 }
 
@@ -31,6 +33,13 @@ export const ScriptCard = memo(function ScriptCard({
   const [expandedId, setExpandedId] = useState<string | null>(part.scenes[0]?.scene_id ?? null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [approvedLocal, setApprovedLocal] = useState(Boolean(part.approved))
+  const [options, setOptions] = useState<ProductionOptions>({
+    generateImages: true,
+    generateVoice: true,
+    voiceName: 'Kore',
+    generateSubtitles: true,
+    generateMusic: false,
+  })
 
   const scenes = onUpdateScene ? part.scenes : localScenes
   const isApproved = part.approved ?? approvedLocal
@@ -57,7 +66,7 @@ export const ScriptCard = memo(function ScriptCard({
   const handleApprove = () => {
     setApprovedLocal(true)
     setEditingId(null)
-    onApproveScript?.(part.scriptId, scenes)
+    onApproveScript?.(part.scriptId, scenes, options)
   }
 
   return (
@@ -227,6 +236,77 @@ export const ScriptCard = memo(function ScriptCard({
           )
         })}
 
+        {!isApproved && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/60 bg-secondary/20 px-2 py-1.5">
+            <button
+              type="button"
+              aria-pressed={options.generateImages}
+              onClick={() => setOptions((prev) => ({ ...prev, generateImages: !prev.generateImages }))}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                options.generateImages
+                  ? 'border-primary/40 bg-primary/12 text-primary'
+                  : 'border-border/70 bg-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <ImageIcon size={10} />
+              {t('Imágenes', 'Images')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={options.generateVoice}
+              onClick={() => setOptions((prev) => ({ ...prev, generateVoice: !prev.generateVoice }))}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                options.generateVoice
+                  ? 'border-primary/40 bg-primary/12 text-primary'
+                  : 'border-border/70 bg-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Mic2 size={10} />
+              {t('Voz', 'Voice')}
+            </button>
+            {options.generateVoice && (
+              <select
+                aria-label={t('Voz de narración', 'Narration voice')}
+                value={options.voiceName}
+                onChange={(e) => setOptions((prev) => ({ ...prev, voiceName: e.target.value }))}
+                className="h-5 rounded-md border border-border/70 bg-background px-1.5 text-[9.5px] text-foreground outline-none focus:border-primary"
+              >
+                {GEMINI_VOICES.map((voice) => (
+                  <option key={voice} value={voice}>
+                    {voice}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              aria-pressed={options.generateSubtitles}
+              onClick={() => setOptions((prev) => ({ ...prev, generateSubtitles: !prev.generateSubtitles }))}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                options.generateSubtitles
+                  ? 'border-primary/40 bg-primary/12 text-primary'
+                  : 'border-border/70 bg-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Captions size={10} />
+              {t('Subtítulos', 'Captions')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={options.generateMusic}
+              onClick={() => setOptions((prev) => ({ ...prev, generateMusic: !prev.generateMusic }))}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                options.generateMusic
+                  ? 'border-primary/40 bg-primary/12 text-primary'
+                  : 'border-border/70 bg-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Music2 size={10} />
+              {t('Música', 'Music')}
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-2 pt-1">
           {isApproved ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-500">
@@ -235,13 +315,14 @@ export const ScriptCard = memo(function ScriptCard({
             </span>
           ) : (
             <span className="text-[10px] text-muted-foreground">
-              {t('Edita cualquier escena antes de generar imágenes', 'Edit any scene before generating images')}
+              {t('Elige qué generar y edita cualquier escena', 'Choose what to generate and edit any scene')}
             </span>
           )}
           <Button
             type="button"
             variant={isApproved ? 'secondary' : 'primary'}
             size="xs"
+            disabled={!isApproved && !options.generateImages && !options.generateVoice && !options.generateSubtitles && !options.generateMusic}
             onClick={handleApprove}
             className="h-6 gap-1 px-2.5 text-[10px]"
           >

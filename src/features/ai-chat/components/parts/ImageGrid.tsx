@@ -1,6 +1,6 @@
 import { memo, useState } from 'react'
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core'
-import { AlertCircle, Expand, ImageIcon, RotateCcw, Sparkles } from 'lucide-react'
+import { AlertCircle, Clapperboard, Expand, ImageIcon, RotateCcw, Settings2, Sparkles } from 'lucide-react'
 import { Badge } from '../../../../shared/ui/badge'
 import { Button } from '../../../../shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../shared/ui/card'
@@ -12,6 +12,8 @@ export interface ImageGridProps {
   part: ImageBatchPartData
   isStreaming?: boolean
   onRegenerateScene?: (sceneId: string) => void
+  onAnimateScene?: (sceneId: string) => void
+  onOpenProviderSettings?: () => void
 }
 
 function resolveAssetSrc(filePath?: string): string {
@@ -26,6 +28,8 @@ export const ImageGrid = memo(function ImageGrid({
   part,
   isStreaming = true,
   onRegenerateScene,
+  onAnimateScene,
+  onOpenProviderSettings,
 }: ImageGridProps) {
   const [previewItem, setPreviewItem] = useState<ImageItemRef | null>(null)
   const resolvedItems = part.items.map((item) => {
@@ -56,6 +60,19 @@ export const ImageGrid = memo(function ImageGrid({
             </CardTitle>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {errorCount > 0 && onOpenProviderSettings && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={onOpenProviderSettings}
+                title={t('Cambiar modelo o revisar cuota en IA y Proveedores', 'Change model or check quota in AI Providers')}
+                className="h-5 gap-1 px-1.5 text-[9px]"
+              >
+                <Settings2 size={9} />
+                {t('Modelos', 'Models')}
+              </Button>
+            )}
             {errorCount > 0 && onRegenerateScene && (
               <Button
                 type="button"
@@ -132,6 +149,17 @@ export const ImageGrid = memo(function ImageGrid({
                         >
                           <Expand size={10} />
                         </button>
+                        {onAnimateScene && (
+                          <button
+                            type="button"
+                            title={t('Animar escena con Video IA', 'Animate scene with AI Video')}
+                            aria-label={t('Animar escena con Video IA', 'Animate scene with AI Video')}
+                            onClick={() => onAnimateScene(item.sceneId)}
+                            className="inline-flex size-5 items-center justify-center rounded-md bg-primary/85 text-primary-foreground hover:bg-primary cursor-pointer"
+                          >
+                            <Clapperboard size={10} />
+                          </button>
+                        )}
                         {onRegenerateScene && (
                           <button
                             type="button"
@@ -215,21 +243,39 @@ export const ImageGrid = memo(function ImageGrid({
                 className="max-h-[70vh] max-w-full object-contain"
               />
             </div>
-            {onRegenerateScene && (
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => {
-                    onRegenerateScene(previewItem.sceneId)
-                    setPreviewItem(null)
-                  }}
-                  className="gap-1"
-                >
-                  <RotateCcw size={11} />
-                  {t('Regenerar esta escena', 'Regenerate this scene')}
-                </Button>
+            {(onAnimateScene || onRegenerateScene) && (
+              <div className="flex items-center justify-end gap-1.5">
+                {onAnimateScene && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => {
+                      const sceneId = previewItem.sceneId
+                      setPreviewItem(null)
+                      onAnimateScene(sceneId)
+                    }}
+                    className="gap-1"
+                  >
+                    <Clapperboard size={11} />
+                    {t('Animar con Video IA', 'Animate with AI Video')}
+                  </Button>
+                )}
+                {onRegenerateScene && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      onRegenerateScene(previewItem.sceneId)
+                      setPreviewItem(null)
+                    }}
+                    className="gap-1"
+                  >
+                    <RotateCcw size={11} />
+                    {t('Regenerar esta escena', 'Regenerate this scene')}
+                  </Button>
+                )}
               </div>
             )}
           </DialogContent>
