@@ -92,12 +92,14 @@ function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, mode
   let score = 10
   if (model.verified === false) score -= 5
   if (task === 'text') {
-    if (/gemini-3|gemini-2\.5-pro|gemini-2\.5-flash|claude-sonnet-4|claude-opus-4|gpt-5|gpt-4\.1|gpt-4o/.test(id)) score += 60
+    if (/gemini-3|gemini-2\.5-pro|gemini-2\.5-flash|claude-sonnet-4|claude-opus-4|gpt-5|gpt-4\.1|gpt-4o/.test(id)) score += 65
     else if (/gemini-2\.0|gemini-1\.5|claude|gpt-4|deepseek|qwen|llama-3\.3|gpt-oss/.test(id)) score += 45
+    else if (/gemma/.test(id)) score += 20
     if (profile.kind === 'gemini' || profile.kind === 'openai' || profile.kind === 'anthropic') score += 15
     if (/preview|exp/.test(id)) score -= 2
   } else if (task === 'video') {
-    if (/veo-3|veo-3\.0/.test(id)) score += 65
+    if (/veo-3\.1/.test(id)) score += 75
+    else if (/veo-3|veo-3\.0/.test(id)) score += 68
     else if (/kling-video|gen4|veo-2/.test(id)) score += 55
     else if (/wan|luma|hailuo|ltx|hunyuan/.test(id)) score += 40
     if (/fast/.test(id)) score -= 3
@@ -118,18 +120,35 @@ function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, mode
   return score
 }
 
-const CURATED_GEMINI_FALLBACK: AIModel[] = [
+const CURATED_GEMINI_IMAGE_FALLBACK: AIModel[] = [
   { id: 'gemini-3.1-flash-image', name: 'Nano Banana 2', capabilities: ['image'], verified: false },
   { id: 'gemini-3-pro-image', name: 'Nano Banana Pro', capabilities: ['image'], verified: false },
   { id: 'gemini-3.1-flash-lite-image', name: 'Nano Banana 2 Lite', capabilities: ['image'], verified: false },
   { id: 'gemini-2.5-flash-image', name: 'Nano Banana (legacy)', capabilities: ['image'], verified: false },
 ]
 
+// Google's GET /v1beta/models often omits Veo models even when the same Gemini API key
+// can invoke them via :predictLongRunning. Keep them as unverified fallbacks when absent.
+const CURATED_GEMINI_VIDEO_FALLBACK: AIModel[] = [
+  { id: 'veo-3.1-generate-preview', name: 'Google Veo 3.1', capabilities: ['video'], verified: false },
+  { id: 'veo-3.1-fast-generate-preview', name: 'Google Veo 3.1 Fast', capabilities: ['video'], verified: false },
+  { id: 'veo-3.0-generate-001', name: 'Google Veo 3.0', capabilities: ['video'], verified: false },
+  { id: 'veo-2.0-generate-001', name: 'Google Veo 2.0 (legacy)', capabilities: ['video'], verified: false },
+]
+
 function mergeCuratedGeminiModels(models: AIModel[]): AIModel[] {
   const hasImage = models.some((m) => m.capabilities.includes('image'))
-  if (hasImage) return models
+  const hasVideo = models.some((m) => m.capabilities.includes('video'))
+  if (hasImage && hasVideo) return models
   const seen = new Set(models.map((m) => m.id))
-  return [...models, ...CURATED_GEMINI_FALLBACK.filter((c) => !seen.has(c.id))]
+  const extras: AIModel[] = []
+  if (!hasImage) {
+    extras.push(...CURATED_GEMINI_IMAGE_FALLBACK.filter((c) => !seen.has(c.id)))
+  }
+  if (!hasVideo) {
+    extras.push(...CURATED_GEMINI_VIDEO_FALLBACK.filter((c) => !seen.has(c.id)))
+  }
+  return [...models, ...extras]
 }
 
 export function sanitizeAndAutoAssignRegistry(registry: ProviderRegistry): ProviderRegistry {
@@ -435,17 +454,17 @@ export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind
       })
       .filter((m) => m.id && m.capabilities.length > 0)
     const hasImage = discovered.some((m) => m.capabilities.includes('image'))
-    const merged = hasImage
-      ? discovered
-      : [
-          ...discovered,
-          ...CURATED_GEMINI_FALLBACK.map((c) => ({
-            id: c.id,
-            displayName: c.name,
-            capabilities: c.capabilities,
-            verified: false,
-          })),
-        ]
+    const hasVideo = discovered.some((m) => m.capabilities.includes('video'))
+    const fallbackExtras = [
+      ...(hasImage ? [] : CURATED_GEMINI_IMAGE_FALLBACK),
+      ...(hasVideo ? [] : CURATED_GEMINI_VIDEO_FALLBACK),
+    ].map((c) => ({
+      id: c.id,
+      displayName: c.name,
+      capabilities: c.capabilities,
+      verified: false,
+    }))
+    const merged = [...discovered, ...fallbackExtras]
     body = { data: merged }
   }
   const rows = listFrom(body)
