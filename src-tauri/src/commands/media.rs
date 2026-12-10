@@ -6,6 +6,18 @@ use tauri::ipc::Response;
 use tauri::State;
 
 #[tauri::command]
+pub async fn check_media_paths_exist(paths: Vec<String>) -> Result<Vec<bool>, String> {
+    tokio::task::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|p| !p.trim().is_empty() && std::path::Path::new(&p).is_file())
+            .collect()
+    })
+    .await
+    .map_err(|_| "No se pudo verificar la existencia de los archivos.".to_string())
+}
+
+#[tauri::command]
 pub async fn probe_media(path: String) -> Result<MediaProbeResult, String> {
     let target = PathBuf::from(path);
     tokio::task::spawn_blocking(move || sparta_media::probe_media(&target))

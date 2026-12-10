@@ -258,7 +258,8 @@ export function PreviewMonitor({
   const sourceMatches = !!sourceAssetId && sourceState?.assetId === sourceAssetId
   const sourceUrl = sourceMatches && sourceState?.status === 'ready' ? sourceState.url : null
   const sourceLoading = !!sourceAssetId && !sourceMatches
-  const sourceMissing = !!sourceAssetId && sourceMatches && sourceState?.status === 'missing'
+  const sourceAssetOffline = Boolean(media?.status === 'missing')
+  const sourceMissing = sourceAssetOffline || (!!sourceAssetId && sourceMatches && sourceState?.status === 'missing')
   const hasActiveTextOverlays = textOverlays.length > 0
 
   const visualSources = useMemo(() => visualClips
@@ -777,24 +778,31 @@ export function PreviewMonitor({
           }
         }} />}
         {vignetteOverlay && (sourceUrl || hasVisualLayer) && <div aria-hidden="true" style={vignetteOverlay} />}
-        {!sourceUrl && !hasVisualLayer && !hasActiveTextOverlays && (
+        {(!sourceUrl || sourceAssetOffline) && !hasVisualLayer && !hasActiveTextOverlays && (
           <div className="preview-empty-copy">
-            <div className="preview-empty-icon-ring" aria-hidden="true">
-              {sourceLoading ? (
+            <div className={`preview-empty-icon-ring ${sourceMissing ? 'border-destructive/40 bg-destructive/10' : ''}`} aria-hidden="true">
+              {sourceLoading && !sourceAssetOffline ? (
                 <Spinner className="size-5 text-primary" />
               ) : (
-                <Film size={22} strokeWidth={1.8} className="text-primary" />
+                <Film size={22} strokeWidth={1.8} className={sourceMissing ? 'text-destructive' : 'text-primary'} />
               )}
             </div>
-            <strong>{previewTitle ?? t('Lienzo de previsualización', 'Preview Canvas')}</strong>
-            <span className={sourceLoading ? 'shimmer' : undefined}>
-              {sourceLoading
-                ? t('Cargando medio…', 'Loading media…')
-                : sourceMissing
-                ? t('Vuelve a vincular el archivo para ver su contenido.', 'Relink the file to preview its contents.')
-                : clip || media
-                ? t('Este tipo de medio todavía no tiene vista previa.', 'This media type does not have preview support yet.')
-                : t('Coloca un clip en la línea de tiempo o selecciona un medio en el panel izquierdo.', 'Place a clip on the timeline or select a media item on the left panel.')}
+            <strong>
+              {sourceMissing
+                ? t('Archivo eliminado del PC', 'File deleted from PC')
+                : (previewTitle ?? t('Lienzo de previsualización', 'Preview Canvas'))}
+            </strong>
+            <span className={sourceLoading && !sourceAssetOffline ? 'shimmer' : sourceMissing ? 'text-destructive/90' : undefined}>
+              {sourceMissing
+                ? t(
+                    `"${previewTitle ?? 'Este medio'}" ya no existe en su carpeta original. Revincúlalo en Medios.`,
+                    `"${previewTitle ?? 'This media'}" no longer exists in its PC folder. Relink it in Media.`,
+                  )
+                : sourceLoading
+                  ? t('Cargando medio…', 'Loading media…')
+                  : clip || media
+                    ? t('Este tipo de medio todavía no tiene vista previa.', 'This media type does not have preview support yet.')
+                    : t('Coloca un clip en la línea de tiempo o selecciona un medio en el panel izquierdo.', 'Place a clip on the timeline or select a media item on the left panel.')}
             </span>
           </div>
         )}

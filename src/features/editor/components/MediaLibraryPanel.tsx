@@ -1092,6 +1092,36 @@ function MediaLibraryPanelImpl({ assets, selectedMedia, isExtractingSubtitles = 
                           <span className="media-processing-text">{t('Procesando…', 'Processing…')}</span>
                         </div>
                       )}
+                      {status === 'missing' && (
+                        <div
+                          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 bg-black/70 p-1.5 text-center backdrop-blur-[2px]"
+                          title={t('El archivo fue eliminado o movido de su carpeta en el PC', 'File was deleted or moved from its PC folder')}
+                        >
+                          <span className="rounded bg-destructive/90 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                            {t('Eliminado del PC', 'Deleted from PC')}
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              relinkTargetId.current = item.id
+                              relinkInputRef.current?.click()
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.stopPropagation()
+                                event.preventDefault()
+                                relinkTargetId.current = item.id
+                                relinkInputRef.current?.click()
+                              }
+                            }}
+                            className="rounded border border-white/30 bg-white/15 px-1.5 py-0.5 text-[9px] font-medium text-white hover:bg-white/25 cursor-pointer"
+                          >
+                            {t('Revincular', 'Relink')}
+                          </span>
+                        </div>
+                      )}
                       <span className="duration" aria-label={knownTime ?? t('Duración no disponible', 'Duration unavailable')}>{knownTime ?? '—'}</span>
                       <span
                         className="media-add"

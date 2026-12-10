@@ -74,8 +74,8 @@ function ToastCard({ item }: { item: ToastItem }) {
 
   return (
     <li
-      className={`toast toast-${item.variant} toast-enter pointer-events-auto relative flex w-[min(368px,calc(100vw-28px))] items-start gap-2.5 overflow-hidden rounded-2xl border bg-popover/96 p-3 text-popover-foreground shadow-[0_12px_36px_rgba(0,0,0,0.42),0_2px_8px_rgba(0,0,0,0.2)] backdrop-blur-xl transition-all duration-200 select-none ${conf.borderAccent} ${
-        leaving ? 'opacity-0 translate-y-2 scale-[0.97]' : 'opacity-100 translate-y-0 scale-100'
+      className={`toast toast-${item.variant} toast-enter pointer-events-auto relative flex w-[min(286px,calc(100vw-24px))] items-center gap-2 overflow-hidden rounded-xl border bg-popover/96 px-2.5 py-2 text-popover-foreground shadow-[0_8px_24px_-6px_rgba(0,0,0,0.22),0_2px_6px_rgba(0,0,0,0.08)] backdrop-blur-xl transition-all duration-200 select-none ${conf.borderAccent} ${
+        leaving ? 'opacity-0 translate-y-1.5 scale-[0.97]' : 'opacity-100 translate-y-0 scale-100'
       }`}
       role={assertive ? 'alert' : 'status'}
       aria-live={assertive ? 'assertive' : 'polite'}
@@ -85,22 +85,22 @@ function ToastCard({ item }: { item: ToastItem }) {
       onBlur={() => setPaused(false)}
     >
       <div
-        className={`toast-icon mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border ${conf.iconBoxClass}`}
+        className={`toast-icon flex size-5 shrink-0 items-center justify-center rounded-md border ${conf.iconBoxClass}`}
         aria-hidden="true"
       >
         {conf.icon === 'spinner' ? (
-          <Spinner className="size-3.5 text-primary" />
+          <Spinner className="size-3 text-primary" />
         ) : (
-          <conf.icon size={15} />
+          <conf.icon size={12} />
         )}
       </div>
 
-      <div className="toast-body flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
-        <p className={`toast-title m-0 text-[12px] font-semibold leading-snug tracking-tight text-foreground ${isLoading ? 'shimmer' : ''}`}>
+      <div className="toast-body flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className={`toast-title m-0 text-[11.5px] font-semibold leading-tight tracking-tight text-foreground ${isLoading ? 'shimmer' : ''}`}>
           {item.title}
         </p>
         {item.description && (
-          <p className="toast-description m-0 mt-0.5 break-words text-[11px] leading-relaxed text-muted-foreground">
+          <p className="toast-description m-0 break-words text-[10px] leading-snug text-muted-foreground">
             {item.description}
           </p>
         )}
@@ -109,7 +109,7 @@ function ToastCard({ item }: { item: ToastItem }) {
       {item.action && (
         <button
           type="button"
-          className="toast-action shrink-0 self-center rounded-lg border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-secondary/80 cursor-pointer"
+          className="toast-action shrink-0 self-center rounded-md border border-border bg-secondary px-2 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-secondary/80 cursor-pointer"
           onClick={() => {
             item.action?.onClick()
             setLeaving(true)
@@ -121,16 +121,16 @@ function ToastCard({ item }: { item: ToastItem }) {
 
       <button
         type="button"
-        className="toast-close mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
+        className="toast-close shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
         aria-label={t('Cerrar notificación', 'Dismiss notification')}
         onClick={() => setLeaving(true)}
       >
-        <X size={13} />
+        <X size={11} />
       </button>
 
       {isLoading ? (
         <span
-          className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-primary/12"
+          className="absolute inset-x-0 bottom-0 h-[1.5px] overflow-hidden bg-primary/12"
           aria-hidden="true"
         >
           <span className="toast-indeterminate block h-full w-1/3 rounded-full bg-primary" />
@@ -138,7 +138,7 @@ function ToastCard({ item }: { item: ToastItem }) {
       ) : item.duration > 0 ? (
         <span
           key={item.createdAt}
-          className={`toast-progress absolute bottom-0 left-0 right-0 h-[2px] origin-left opacity-70 ${conf.barClass}`}
+          className={`toast-progress absolute bottom-0 left-0 right-0 h-[1.5px] origin-left opacity-65 ${conf.barClass}`}
           style={{
             animationDuration: `${item.duration}ms`,
             animationPlayState: paused || leaving ? 'paused' : 'running',

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { AssistantMode } from '../components/AssistantPanel'
 import { CommandPalette } from '../components/CommandPalette'
 import { ExportDialog } from '../components/ExportDialog'
@@ -178,6 +179,58 @@ export function EditorShell({ onGoHome, onNewProjectRequest }: EditorShellProps 
   })
 
   useEffect(() => subscribeProjectSaveStatus(setSaveStatus), [])
+
+  // Detect local PC files that were moved or deleted on disk (on project open & window focus)
+  useEffect(() => {
+    if (!isTauri()) return
+    let cancelled = false
+    const verifyLocalAssets = async () => {
+      const currentAssets = useEditorStore.getState().assets
+      const localAssets = currentAssets.filter(
+        (asset) =>
+          Boolean(asset.sourcePath) &&
+          !/^(?:https?:|blob:|asset:|data:)/i.test(asset.sourcePath!),
+      )
+      if (localAssets.length === 0) return
+      try {
+        const existsList = await invoke<boolean[]>('check_media_paths_exist', {
+          paths: localAssets.map((a) => a.sourcePath!),
+        })
+        if (cancelled) return
+        const newlyMissing: string[] = []
+        localAssets.forEach((asset, idx) => {
+          const exists = existsList[idx]
+          if (exists === false && asset.status !== 'missing') {
+            updateAsset(asset.id, { status: 'missing' })
+            newlyMissing.push(asset.title)
+          } else if (exists === true && asset.status === 'missing') {
+            updateAsset(asset.id, { status: 'ready' })
+          }
+        })
+        if (newlyMissing.length > 0) {
+          toast.warning(
+            newlyMissing.length === 1
+              ? t('Archivo eliminado del PC', 'File deleted from PC')
+              : t(`${newlyMissing.length} archivos eliminados del PC`, `${newlyMissing.length} files deleted from PC`),
+            {
+              description: `${newlyMissing.slice(0, 2).join(', ')}${newlyMissing.length > 2 ? ` +${newlyMissing.length - 2}` : ''} · ${t('Revincúlalos en Medios', 'Relink in Media')}`,
+            },
+          )
+        }
+      } catch {
+        /* ignore transient IPC failures */
+      }
+    }
+    void verifyLocalAssets()
+    const onFocus = () => {
+      void verifyLocalAssets()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [currentProjectId, updateAsset])
 
   useEffect(() => {
     const hasUnprobedReadyMedia = assets.some(

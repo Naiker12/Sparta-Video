@@ -8,8 +8,9 @@ use commands::generation::{
     generate_gemini_tts, generate_tts_asset, list_elevenlabs_voices,
 };
 use commands::media::{
-    clear_media_cache, detect_scenes, detect_silence, ensure_thumbnail, get_media_cache_stats,
-    make_filmstrip, make_proxy, probe_media, prune_media_cache, waveform_peaks,
+    check_media_paths_exist, clear_media_cache, detect_scenes, detect_silence, ensure_thumbnail,
+    get_media_cache_stats, make_filmstrip, make_proxy, probe_media, prune_media_cache,
+    waveform_peaks,
 };
 use commands::providers::list_provider_models;
 use secrets::{delete_provider_api_key, provider_api_key_configured, store_provider_api_key};
@@ -36,6 +37,7 @@ pub fn run() {
             chat_stream,
             run_agent,
             chat_cancel,
+            check_media_paths_exist,
             probe_media,
             waveform_peaks,
             detect_silence,
