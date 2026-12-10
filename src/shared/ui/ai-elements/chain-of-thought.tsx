@@ -1,24 +1,18 @@
 import * as React from 'react'
-import { Brain, CheckCircle2, ChevronDown, ChevronRight, CircleDot } from 'lucide-react'
+import { CheckCircle2, ChevronDown, CircleDot, LoaderCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { Badge } from '../badge'
-import { Spinner } from '../spinner'
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '../trace'
 
 export interface ChainOfThoughtProps extends React.HTMLAttributes<HTMLDivElement> {
   open?: boolean
 }
 
+/**
+ * Rebuilt on shadcn/ui `Trace` (borderless inline trace instead of a heavy card box).
+ */
 export const ChainOfThought = React.forwardRef<HTMLDivElement, ChainOfThoughtProps>(
   ({ className, ...props }, ref) => (
-    <div
-      ref={ref}
-      data-slot="ai-chain-of-thought"
-      className={cn(
-        'rounded-xl border border-primary/25 bg-card/95 shadow-sm overflow-hidden',
-        className,
-      )}
-      {...props}
-    />
+    <div ref={ref} data-slot="ai-chain-of-thought" className={cn('min-w-0', className)} {...props} />
   ),
 )
 ChainOfThought.displayName = 'ChainOfThought'
@@ -42,27 +36,29 @@ export function ChainOfThoughtHeader({
       type="button"
       data-slot="ai-cot-header"
       className={cn(
-        'flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-secondary/40 cursor-pointer',
+        'group inline-flex max-w-full items-center gap-1.5 rounded-md py-0.5 text-left text-muted-foreground transition-colors hover:text-foreground cursor-pointer',
         className,
       )}
       {...props}
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary">
-          {isStreaming ? <Spinner className="size-3" /> : <Brain size={12} />}
-        </span>
-        <span className={cn('truncate text-[11.5px] font-semibold text-foreground', isStreaming && 'shimmer')}>
-          {children}
-        </span>
-      </span>
-      <span className="flex shrink-0 items-center gap-1.5">
-        {elapsedSeconds !== undefined && (
-          <Badge variant="outline" className="border-border/80 bg-secondary/50 font-mono text-[9.5px] text-muted-foreground">
-            {elapsedSeconds.toFixed(1)}s
-          </Badge>
+      <TraceLine status={isStreaming ? 'running' : undefined} className="min-w-0">
+        <TraceIcon>
+          {isStreaming ? (
+            <LoaderCircle size={13} className="animate-spin text-primary" />
+          ) : (
+            <CheckCircle2 size={13} className="text-muted-foreground" />
+          )}
+        </TraceIcon>
+        <TraceTitle running={isStreaming}>{children}</TraceTitle>
+        {elapsedSeconds !== undefined && <TraceDescription>{elapsedSeconds.toFixed(1)}s</TraceDescription>}
+      </TraceLine>
+      <ChevronDown
+        size={12}
+        className={cn(
+          'shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover:text-foreground',
+          open && 'rotate-180',
         )}
-        {open ? <ChevronDown size={13} className="text-muted-foreground" /> : <ChevronRight size={13} className="text-muted-foreground" />}
-      </span>
+      />
     </button>
   )
 }
@@ -72,7 +68,7 @@ export const ChainOfThoughtContent = React.forwardRef<HTMLDivElement, React.HTML
     <div
       ref={ref}
       data-slot="ai-cot-content"
-      className={cn('space-y-1.5 border-t border-border/70 px-3 py-2.5', className)}
+      className={cn('ml-[7px] mt-1 space-y-1.5 border-l border-border/80 pl-3.5 py-0.5', className)}
       {...props}
     />
   ),
@@ -92,37 +88,24 @@ export function ChainOfThoughtStep({
   className,
   ...props
 }: ChainOfThoughtStepProps) {
+  const mappedStatus = status === 'active' ? 'running' : status
   return (
-    <div
-      data-slot="ai-cot-step"
-      data-status={status}
-      className={cn('flex items-start gap-2 text-[11px] leading-snug', className)}
-      {...props}
-    >
-      <span className="mt-0.5 shrink-0">
-        {status === 'complete' ? (
-          <CheckCircle2 size={13} className="text-emerald-500" />
-        ) : status === 'active' ? (
-          <Spinner className="size-3 text-primary" />
-        ) : (
-          <CircleDot size={12} className="text-muted-foreground/45" />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <span
-          className={cn(
-            'block font-medium',
-            status === 'active'
-              ? 'text-foreground shimmer shimmer-slow'
-              : status === 'complete'
-                ? 'text-foreground/85'
-                : 'text-muted-foreground/65',
+    <Trace className={className} {...props}>
+      <TraceLine status={mappedStatus} data-slot="ai-cot-step" data-status={status}>
+        <TraceIcon>
+          {status === 'complete' ? (
+            <CheckCircle2 size={12} className="text-emerald-500" />
+          ) : status === 'active' ? (
+            <LoaderCircle size={12} className="animate-spin text-primary" />
+          ) : (
+            <CircleDot size={11} className="text-muted-foreground/45" />
           )}
-        >
+        </TraceIcon>
+        <TraceTitle running={status === 'active'} className="text-[11px] font-normal">
           {label}
-        </span>
-        {description && <span className="block text-[10px] text-muted-foreground">{description}</span>}
-      </div>
-    </div>
+        </TraceTitle>
+        {description && <TraceDescription className="truncate">{description}</TraceDescription>}
+      </TraceLine>
+    </Trace>
   )
 }

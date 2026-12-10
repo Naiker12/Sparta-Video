@@ -1,8 +1,6 @@
 import * as React from 'react'
-import { Bot, CheckCircle2, CircleDot, XCircle } from 'lucide-react'
+import { Bot, CheckCircle2, CircleDot, LoaderCircle, XCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { Badge } from '../badge'
-import { Spinner } from '../spinner'
 import {
   Trace,
   TraceCollapsible,
@@ -34,8 +32,7 @@ export interface SubagentProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * shadcn/ui AI Elements `Subagent` pattern built on `Trace`.
- * Displays a subagent run with its assigned model, live task, and expandable steps.
+ * shadcn/ui AI Elements `Subagent` pattern built cleanly on `Trace` (no heavy Card box).
  */
 export function Subagent({
   name,
@@ -52,69 +49,53 @@ export function Subagent({
     <div
       data-slot="ai-subagent"
       data-status={status}
-      className={cn(
-        'rounded-xl border border-border/80 bg-card/90 px-3 py-2 shadow-xs',
-        status === 'running' && 'border-primary/35',
-        status === 'error' && 'border-destructive/40',
-        className,
-      )}
+      className={cn('my-1.5 min-w-0', className)}
       {...props}
     >
       <Trace>
         <TraceCollapsible defaultOpen={defaultOpen}>
-          <TraceCollapsibleTrigger className="w-full justify-between">
-            <span className="flex min-w-0 items-center gap-1.5">
+          <TraceCollapsibleTrigger className="min-w-0">
+            <TraceLine status={status} className="min-w-0">
               <TraceIcon>
                 {status === 'running' ? (
-                  <Spinner className="size-3 text-primary" />
+                  <LoaderCircle size={13} className="animate-spin text-primary" />
                 ) : status === 'complete' ? (
-                  <CheckCircle2 size={12} className="text-emerald-500" />
+                  <CheckCircle2 size={13} className="text-emerald-500" />
                 ) : status === 'error' ? (
-                  <XCircle size={12} className="text-destructive" />
+                  <XCircle size={13} className="text-destructive" />
                 ) : (
-                  <Bot size={12} className="text-muted-foreground" />
+                  <Bot size={13} className="text-muted-foreground" />
                 )}
               </TraceIcon>
-              <TraceTitle running={status === 'running'} className="text-[11.5px]">
-                {name}
-              </TraceTitle>
-              {model && (
-                <Badge
-                  variant="outline"
-                  className="ml-1 shrink-0 border-primary/30 bg-primary/10 px-1.5 py-0 font-mono text-[9px] text-primary"
-                >
-                  {model}
-                </Badge>
-              )}
-            </span>
+              <TraceTitle running={status === 'running'}>{name}</TraceTitle>
+              {model && <TraceDescription className="truncate">{model}</TraceDescription>}
+            </TraceLine>
           </TraceCollapsibleTrigger>
 
           <TraceCollapsibleContent className="space-y-1.5">
             {task && <p className="m-0 text-[10.5px] text-muted-foreground">{task}</p>}
-            {steps.map((step) => (
-              <TraceLine key={step.id} status={step.status}>
-                <TraceIcon>
-                  {step.status === 'running' ? (
-                    <Spinner className="size-2.5 text-primary" />
-                  ) : step.status === 'complete' ? (
-                    <CheckCircle2 size={11} className="text-emerald-500" />
-                  ) : step.status === 'error' ? (
-                    <XCircle size={11} className="text-destructive" />
-                  ) : (
-                    <CircleDot size={10} className="text-muted-foreground/50" />
-                  )}
-                </TraceIcon>
-                <TraceTitle running={step.status === 'running'} className="text-[10.5px]">
-                  {step.label}
-                </TraceTitle>
-                {step.model && (
-                  <Badge variant="secondary" className="px-1 py-0 font-mono text-[8.5px]">
-                    {step.model}
-                  </Badge>
-                )}
-                {step.detail && <TraceDescription className="truncate">{step.detail}</TraceDescription>}
-              </TraceLine>
-            ))}
+            <Trace>
+              {steps.map((step) => (
+                <TraceLine key={step.id} status={step.status}>
+                  <TraceIcon>
+                    {step.status === 'running' ? (
+                      <LoaderCircle size={11} className="animate-spin text-primary" />
+                    ) : step.status === 'complete' ? (
+                      <CheckCircle2 size={11} className="text-emerald-500" />
+                    ) : step.status === 'error' ? (
+                      <XCircle size={11} className="text-destructive" />
+                    ) : (
+                      <CircleDot size={10} className="text-muted-foreground/50" />
+                    )}
+                  </TraceIcon>
+                  <TraceTitle running={step.status === 'running'} className="text-[11px] font-normal">
+                    {step.label}
+                  </TraceTitle>
+                  {step.model && <TraceDescription className="truncate">{step.model}</TraceDescription>}
+                  {step.detail && <TraceDescription className="truncate">{step.detail}</TraceDescription>}
+                </TraceLine>
+              ))}
+            </Trace>
             {children}
           </TraceCollapsibleContent>
         </TraceCollapsible>

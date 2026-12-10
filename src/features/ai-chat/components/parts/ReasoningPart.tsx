@@ -1,12 +1,15 @@
 import { memo, useEffect, useState } from 'react'
-import { Square } from 'lucide-react'
-import { Badge } from '../../../../shared/ui/badge'
+import { CheckCircle2, LoaderCircle, Square } from 'lucide-react'
 import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtHeader,
-  ChainOfThoughtStep,
-} from '../../../../shared/ui/ai-elements'
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '../../../../shared/ui/trace'
 import { t } from '../../../../shared/i18n/locale'
 import type { ChatPhase } from '../../events'
 import type { ReasoningPartData } from '../../types'
@@ -30,13 +33,17 @@ export interface ReasoningPartProps {
   onStop?: () => void
 }
 
+/**
+ * Built directly on shadcn/ui `Trace` + `TraceCollapsible` (no heavy card box):
+ * opens while streaming, closes automatically when done unless the user toggled it.
+ */
 export const ReasoningPart = memo(function ReasoningPart({
   part,
   activeModelLabel,
   onStop,
 }: ReasoningPartProps) {
   const isStreaming = Boolean(part.isStreaming)
-  const [open, setOpen] = useState(isStreaming)
+  const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined)
   const [liveElapsed, setLiveElapsed] = useState(0)
 
   useEffect(() => {
@@ -48,82 +55,122 @@ export const ReasoningPart = memo(function ReasoningPart({
     return () => window.clearInterval(timer)
   }, [isStreaming])
 
-  if (!isStreaming && !part.text.trim() && part.phases.length === 0) {
+  const hasText = part.text.trim().length > 0
+  const hasDetails = hasText || part.phases.length > 0
+
+  if (!isStreaming && !hasDetails) {
     return null
   }
 
   const latestPhase = part.phases[part.phases.length - 1]
-  const title = isStreaming
-    ? getPhaseLabel(latestPhase?.phase ?? 'waitingProvider')
-    : t('Razonamiento del modelo', 'Model reasoning')
-
   const displayedElapsed = isStreaming ? liveElapsed : part.elapsedSeconds
+  const elapsedLabel = displayedElapsed !== undefined ? `${displayedElapsed.toFixed(1)}s` : undefined
+
+  const title = isStreaming
+    ? latestPhase
+      ? getPhaseLabel(latestPhase.phase)
+      : t('Pensando', 'Thinking')
+    : elapsedLabel
+      ? t(`Pensó ${elapsedLabel}`, `Thought for ${elapsedLabel}`)
+      : t('Pensó', 'Thought')
+
+  // Prefer real model reported by provider phase detail if present
+  const waitingDetail = part.phases.find((p) => p.phase === 'waitingProvider')?.detail
+  const modelHint = isStreaming ? (waitingDetail || activeModelLabel) : undefined
+
+  const headerLine = (
+    <TraceLine status={isStreaming ? 'running' : undefined} className="min-w-0">
+      <TraceIcon>
+        {isStreaming ? (
+          <LoaderCircle size={13} className="animate-spin text-primary" />
+        ) : (
+          <CheckCircle2 size={13} className="text-muted-foreground" />
+        )}
+      </TraceIcon>
+      <TraceTitle running={isStreaming}>{title}</TraceTitle>
+      {modelHint && <TraceDescription className="truncate max-w-[140px]">{modelHint}</TraceDescription>}
+      {isStreaming && elapsedLabel && <TraceDescription>{elapsedLabel}</TraceDescription>}
+    </TraceLine>
+  )
 
   return (
-    <div role={isStreaming ? 'status' : undefined} aria-live={isStreaming ? 'polite' : undefined} className="mb-2">
-      <ChainOfThought open={open} className={isStreaming ? undefined : 'border-border/70 bg-secondary/20'}>
-        <div className="flex items-center">
-          <ChainOfThoughtHeader
-            isStreaming={isStreaming}
-            elapsedSeconds={displayedElapsed}
-            open={open}
-            onClick={() => setOpen((prev) => !prev)}
-            className={isStreaming ? 'flex-1' : 'flex-1 py-1.5'}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <span>{title}</span>
-              {isStreaming && activeModelLabel && (
-                <Badge
-                  variant="outline"
-                  className="border-primary/35 bg-primary/10 px-1.5 py-0 font-mono text-[9px] text-primary"
+    <div
+      role={isStreaming ? 'status' : undefined}
+      aria-live={isStreaming ? 'polite' : undefined}
+      className="mb-2 min-w-0"
+    >
+      <Trace>
+        {!hasDetails ? (
+          <div className="flex items-center justify-between gap-2">
+            {headerLine}
+            {isStreaming && onStop && (
+              <button
+                type="button"
+                onClick={onStop}
+                aria-label={t('Detener', 'Stop')}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+              >
+                <Square size={9} />
+                {t('Detener', 'Stop')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <TraceCollapsible open={userOpen ?? isStreaming} onOpenChange={setUserOpen}>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <TraceCollapsibleTrigger className="min-w-0 flex-1">{headerLine}</TraceCollapsibleTrigger>
+              {isStreaming && onStop && (
+                <button
+                  type="button"
+                  onClick={onStop}
+                  aria-label={t('Detener', 'Stop')}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
                 >
-                  {activeModelLabel}
-                </Badge>
+                  <Square size={9} />
+                  {t('Detener', 'Stop')}
+                </button>
               )}
-            </span>
-          </ChainOfThoughtHeader>
-          {isStreaming && onStop && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                onStop()
-              }}
-              className="mr-2.5 inline-flex items-center gap-1 rounded border border-border bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-destructive/20 hover:text-destructive cursor-pointer"
-            >
-              <Square size={9} />
-              {t('Detener', 'Stop')}
-            </button>
-          )}
-        </div>
-        {open && (
-          <ChainOfThoughtContent className={isStreaming ? undefined : 'py-2'}>
-            {part.phases.map((step, idx) => {
-              const isLast = idx === part.phases.length - 1
-              return (
-                <ChainOfThoughtStep
-                  key={`${step.phase}-${idx}`}
-                  label={getPhaseLabel(step.phase)}
-                  description={step.detail}
-                  status={isStreaming && isLast ? 'active' : 'complete'}
-                />
-              )
-            })}
-            {part.text.trim().length > 0 && (
-              <div className="mt-1 max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-border/60 bg-muted/40 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                {part.text}
-              </div>
-            )}
-            {part.usage && (part.usage.input_tokens > 0 || part.usage.output_tokens > 0) && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 border-t border-border/50 pt-1.5 font-mono text-[9.5px] text-muted-foreground">
-                <span>in: {part.usage.input_tokens}</span>
-                <span>out: {part.usage.output_tokens}</span>
-                {part.usage.ms_to_first_token > 0 && <span>TTFT: {part.usage.ms_to_first_token}ms</span>}
-              </div>
-            )}
-          </ChainOfThoughtContent>
+            </div>
+            <TraceCollapsibleContent className="space-y-1.5">
+              {part.phases.length > 0 && (
+                <Trace>
+                  {part.phases.map((step, idx) => {
+                    const isLast = idx === part.phases.length - 1
+                    const stepRunning = isStreaming && isLast
+                    return (
+                      <TraceLine key={`${step.phase}-${idx}`} status={stepRunning ? 'running' : 'complete'}>
+                        <TraceIcon>
+                          {stepRunning ? (
+                            <LoaderCircle size={11} className="animate-spin text-primary" />
+                          ) : (
+                            <CheckCircle2 size={11} className="text-emerald-500" />
+                          )}
+                        </TraceIcon>
+                        <TraceTitle running={stepRunning} className="text-[11px] font-normal">
+                          {getPhaseLabel(step.phase)}
+                        </TraceTitle>
+                        {step.detail && <TraceDescription className="truncate">{step.detail}</TraceDescription>}
+                      </TraceLine>
+                    )
+                  })}
+                </Trace>
+              )}
+              {hasText && (
+                <div className="max-h-44 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
+                  {part.text}
+                </div>
+              )}
+              {part.usage && (part.usage.input_tokens > 0 || part.usage.output_tokens > 0) && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5 font-mono text-[9.5px] text-muted-foreground/80">
+                  <span>in: {part.usage.input_tokens}</span>
+                  <span>out: {part.usage.output_tokens}</span>
+                  {part.usage.ms_to_first_token > 0 && <span>TTFT: {part.usage.ms_to_first_token}ms</span>}
+                </div>
+              )}
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
         )}
-      </ChainOfThought>
+      </Trace>
     </div>
   )
 })
