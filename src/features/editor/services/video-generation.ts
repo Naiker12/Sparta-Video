@@ -1,4 +1,5 @@
 import type { MediaItem } from '../model'
+import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core'
 import { useEditorStore } from '../editor-store'
 import { getSessionKey, type ProviderProfile } from './ai-provider-registry'
 import type { AIVideoGuide } from './ai-operations'
@@ -175,8 +176,57 @@ export async function generateVideoClip(input: {
   durationSeconds: number
   onProgress?: (label: string) => void
   signal?: AbortSignal
-}): Promise<{ blob: Blob; mimeType: string }> {
+}): Promise<{ blob: Blob; mimeType: string; sourcePath?: string; assetId?: string }> {
   const { profile, modelId, prompt, aspectRatio, durationSeconds, onProgress, signal } = input
+
+  // Desktop (Tauri): run in Rust using OS keyring key and stream MP4 directly to disk.
+  if (isTauri()) {
+    const requestId = `video-${crypto.randomUUID()}`
+    const channel = new Channel<{ type: string; label?: string }>()
+    channel.onmessage = (event) => {
+      if (event.label) onProgress?.(event.label)
+    }
+    const onAbort = () => {
+      void invoke('chat_cancel', { requestId }).catch(() => {})
+    }
+    if (signal) {
+      if (signal.aborted) {
+        throw new DOMException('Cancelado', 'AbortError')
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+    try {
+      const disk = await invoke<{
+        assetId: string
+        videoPath: string
+        mimeType: string
+        sizeBytes: number
+      }>('generate_ai_video_asset', {
+        request: {
+          requestId,
+          profileId: profile.id,
+          kind: profile.kind,
+          baseUrl: profile.baseUrl,
+          modelId,
+          prompt,
+          aspectRatio,
+          durationSeconds,
+        },
+        onEvent: channel,
+      })
+      const localRes = await fetch(convertFileSrc(disk.videoPath))
+      const blob = await localRes.blob()
+      return {
+        blob,
+        mimeType: disk.mimeType || blob.type || 'video/mp4',
+        sourcePath: disk.videoPath,
+        assetId: disk.assetId,
+      }
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
   const base = profile.baseUrl.replace(/\/+$/, '')
   const apiKey = getSessionKey(profile.id)
 

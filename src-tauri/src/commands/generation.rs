@@ -2,13 +2,24 @@ use crate::secrets::{api_key_for, required_api_key};
 use crate::state::AppState;
 use base64::Engine;
 use serde::Serialize;
+use sparta_ai::{VideoProgressEvent, VideoProgressSink};
 use sparta_core::{
-    AudioGenerationRequest, ElevenLabsVoice, GeminiTtsRequest, GeneratedMediaResult,
-    ImageGenerationRequest,
+    AudioGenerationRequest, DiskVideoAssetResult, ElevenLabsVoice, GeminiTtsRequest,
+    GeneratedMediaResult, ImageGenerationRequest, VideoGenerationRequest,
 };
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::ipc::Channel;
 use tauri::State;
+use tokio_util::sync::CancellationToken;
+
+struct VideoChannelSink(Channel<VideoProgressEvent>);
+
+impl VideoProgressSink for VideoChannelSink {
+    fn emit(&self, event: VideoProgressEvent) {
+        let _ = self.0.send(event);
+    }
+}
 
 static ASSET_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -265,6 +276,52 @@ pub async fn generate_tts_asset(
         audio_path: audio_path.to_string_lossy().into_owned(),
         duration_ms,
         peaks,
+        mime_type,
+        size_bytes,
+    })
+}
+
+/// Generates an AI video clip (Veo / Fal / Runway / local) directly in Rust
+/// using the OS keyring key and streams the MP4/WebM directly to disk.
+#[tauri::command]
+pub async fn generate_ai_video_asset(
+    state: State<'_, AppState>,
+    request: VideoGenerationRequest,
+    on_event: Channel<VideoProgressEvent>,
+) -> Result<DiskVideoAssetResult, String> {
+    let api_key = api_key_for(&request.profile_id, None).map_err(String::from)?;
+    let seq = ASSET_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let asset_id = format!("ai-video-{seq}-{}", std::process::id());
+    let cancel_id = request
+        .request_id
+        .clone()
+        .unwrap_or_else(|| asset_id.clone());
+    let cancel = CancellationToken::new();
+    state.cancels.insert(cancel_id.clone(), cancel.clone());
+
+    let dest_path = sparta_media::cache::generated_assets_dir().join(format!("{asset_id}.mp4"));
+    let sink = VideoChannelSink(on_event);
+    let result = sparta_ai::generate_video_to_disk(
+        &state.http,
+        &request,
+        &api_key,
+        &dest_path,
+        &sink,
+        &cancel,
+    )
+    .await;
+
+    state.cancels.remove(&cancel_id);
+    let (mime_type, size_bytes) = result.map_err(String::from)?;
+    let video_path = dest_path.to_string_lossy().into_owned();
+    sink.emit(VideoProgressEvent::Done {
+        asset_id: asset_id.clone(),
+        video_path: video_path.clone(),
+    });
+
+    Ok(DiskVideoAssetResult {
+        asset_id,
+        video_path,
         mime_type,
         size_bytes,
     })

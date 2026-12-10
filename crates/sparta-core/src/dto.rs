@@ -60,6 +60,13 @@ pub struct ChatRequest {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReferenceImage {
+    pub mime_type: String,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImageGenerationRequest {
     pub profile_id: String,
     pub kind: String,
@@ -67,6 +74,30 @@ pub struct ImageGenerationRequest {
     pub model_id: String,
     pub prompt: String,
     pub aspect_ratio: String,
+    #[serde(default)]
+    pub reference_images: Vec<ReferenceImage>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoGenerationRequest {
+    pub request_id: Option<String>,
+    pub profile_id: String,
+    pub kind: String,
+    pub base_url: String,
+    pub model_id: String,
+    pub prompt: String,
+    pub aspect_ratio: String,
+    pub duration_seconds: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskVideoAssetResult {
+    pub asset_id: String,
+    pub video_path: String,
+    pub mime_type: String,
+    pub size_bytes: u64,
 }
 
 #[derive(Debug, Clone, Deserialize)]

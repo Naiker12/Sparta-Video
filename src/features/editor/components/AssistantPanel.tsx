@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
+  AtSign,
   AudioLines,
   Check,
   ChevronRight,
@@ -14,7 +15,6 @@ import {
   Plus,
   RotateCcw,
   Send,
-  Sparkles,
   SquarePen,
 } from 'lucide-react'
 import { IconButton } from './controls'
@@ -186,6 +186,10 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   const [oldestSeq, setOldestSeq] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const [slashDismissed, setSlashDismissed] = useState(false)
+  const composerRef = useRef<HTMLFormElement>(null)
+  const contextMenuRef = useRef<HTMLDivElement>(null)
+  const contextTriggerRef = useRef<HTMLButtonElement>(null)
   const activeRun = useAIChatStore(selectActiveRun)
   const activeExport = useAIChatStore((state) => state.activeExport)
   const cancelActiveExport = useAIChatStore((state) => state.cancelActiveExport)
@@ -796,10 +800,40 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   )
 
   const matchingSlashActions = useMemo(() => {
-    if (!draft.startsWith('/') || draft.includes(' ')) return []
+    if (slashDismissed || !draft.startsWith('/') || draft.includes(' ')) return []
     const q = draft.toLowerCase()
     return slashActions.filter((item) => item.cmd.startsWith(q))
-  }, [draft, slashActions])
+  }, [draft, slashActions, slashDismissed])
+
+  useEffect(() => {
+    if (!contextMenuOpen && matchingSlashActions.length === 0) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (
+        contextMenuOpen &&
+        !contextMenuRef.current?.contains(target) &&
+        !contextTriggerRef.current?.contains(target)
+      ) {
+        setContextMenuOpen(false)
+      }
+      if (matchingSlashActions.length > 0 && !composerRef.current?.contains(target)) {
+        setSlashDismissed(true)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setContextMenuOpen(false)
+        setSlashDismissed(true)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [contextMenuOpen, matchingSlashActions.length])
 
   const insertSelectedClipMention = () => {
     const state = useEditorStore.getState()
@@ -1188,9 +1222,11 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     {mode !== 'audio' && mode !== 'video' && showLatestButton && <button type="button" className="assistant-jump-latest" onClick={jumpToLatest}><ArrowDown size={13} /> {t('Ir a la respuesta', 'Jump to latest')}</button>}
     {mode !== 'audio' && mode !== 'video' && (
       <PromptInput
+        ref={composerRef}
         onSubmit={(event) => {
           event.preventDefault()
           setContextMenuOpen(false)
+          setSlashDismissed(false)
           void send()
         }}
       >
@@ -1206,17 +1242,17 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 onClick={item.run}
                 className="group flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Sparkles size={13} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                  <span className="font-mono font-medium text-foreground">{item.cmd}</span>
-                </span>
+                <span className="font-mono font-medium text-foreground">{item.cmd}</span>
                 <span className="truncate text-[11px] text-muted-foreground">{item.label}</span>
               </button>
             ))}
           </div>
         )}
         {contextMenuOpen && (
-          <div className="absolute bottom-full left-0 z-30 mb-1.5 min-w-[244px] overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-xl">
+          <div
+            ref={contextMenuRef}
+            className="absolute bottom-full left-0 z-30 mb-1.5 min-w-[244px] overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-xl"
+          >
             <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t('Añadir contexto', 'Add context')}
             </div>
@@ -1225,7 +1261,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               onClick={insertSelectedClipMention}
               className="group flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-secondary cursor-pointer"
             >
-              <Sparkles size={14} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+              <AtSign size={14} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
               <span className="flex-1">{t('Mencionar clip seleccionado', 'Mention selected clip')}</span>
               <span className="font-mono text-[10px] text-muted-foreground">@</span>
             </button>
@@ -1281,11 +1317,13 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value)
+            setSlashDismissed(false)
             if (contextMenuOpen) setContextMenuOpen(false)
           }}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               setContextMenuOpen(false)
+              setSlashDismissed(true)
             } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault()
               if (matchingSlashActions.length > 0) {
@@ -1300,6 +1338,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
           <PromptInputTools className="min-w-0 flex-1 gap-0.5">
             <Tooltip content={t('Añadir contexto', 'Add Context')} side="top">
               <button
+                ref={contextTriggerRef}
                 type="button"
                 onClick={() => setContextMenuOpen((prev) => !prev)}
                 aria-label={t('Añadir contexto', 'Add Context')}

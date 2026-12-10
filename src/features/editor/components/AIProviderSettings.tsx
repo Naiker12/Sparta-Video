@@ -14,6 +14,8 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -33,6 +35,7 @@ import {
   PROVIDER_ALLOWED_CAPABILITIES,
   discoverModels,
   forgetSessionKey,
+  getModelBadge,
   getSessionKey,
   hasSessionKey,
   makeProviderId,
@@ -40,9 +43,11 @@ import {
   readProviderRegistry,
   sanitizeAndAutoAssignRegistry,
   setSessionKey,
+  summarizeDiscoveredModels,
   writeProviderRegistry,
   type AIModel,
   type AITask,
+  type ModelBadgeKind,
   type ModelCapability,
   type ProviderKind,
   type ProviderProfile,
@@ -67,9 +72,9 @@ const taskIcons: Record<AITask, typeof FileText> = {
 }
 
 const recommendedKindForTask: Record<AITask, ProviderKind> = {
-  text: 'compatible',
+  text: 'gemini',
   image: 'gemini',
-  video: 'veo',
+  video: 'gemini',
   voice: 'elevenlabs',
   audio: 'elevenlabs',
 }
@@ -105,15 +110,51 @@ const multimodalCatalog: {
   tags: AITask[]
   local?: boolean
 }[] = [
-  { kind: 'veo', title: 'Google Veo / Flow', subtitle: ['Video IA de Google', 'Google AI Video'], tags: ['video'] },
+  { kind: 'gemini', title: 'Google (Gemini)', subtitle: ['Texto, Nano Banana, voz y Veo', 'Text, Nano Banana, voice & Veo'], tags: ['text', 'image', 'voice', 'video'] },
   { kind: 'fal', title: 'Fal.ai (Kling · Wan · Luma)', subtitle: ['Video e imágenes en nube', 'Cloud video & image'], tags: ['video', 'image'] },
   { kind: 'runway', title: 'Runway Gen-4', subtitle: ['Video cinematográfico', 'Cinematic video'], tags: ['video'] },
   { kind: 'video_local', title: 'Video Local (Wan / LTX)', subtitle: ['ComfyUI o servidor local', 'ComfyUI or local server'], tags: ['video'], local: true },
   { kind: 'elevenlabs', title: 'ElevenLabs', subtitle: ['Voz neural y efectos SFX', 'Neural voice & SFX'], tags: ['voice', 'audio'] },
-  { kind: 'gemini', title: 'Google Gemini', subtitle: ['Texto, imagen y Veo', 'Text, image & Veo'], tags: ['text', 'image', 'video'] },
   { kind: 'openai', title: 'OpenAI', subtitle: ['GPT, imágenes y voz', 'GPT, images & voice'], tags: ['text', 'image', 'voice'] },
+  { kind: 'anthropic', title: 'Anthropic · Claude', subtitle: ['Guion y análisis avanzado', 'Advanced script & analysis'], tags: ['text'] },
   { kind: 'compatible', title: 'IA Local (LM Studio / Ollama)', subtitle: ['Guion y análisis local', 'Local script & analysis'], tags: ['text'], local: true },
 ]
+
+function renderModelBadge(badge: ModelBadgeKind | null) {
+  if (!badge) return null
+  switch (badge) {
+    case 'recommended':
+      return (
+        <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 px-1 py-0 text-[8.5px] text-emerald-500">
+          {t('Recomendado', 'Recommended')}
+        </Badge>
+      )
+    case 'unverified':
+      return (
+        <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 px-1 py-0 text-[8.5px] text-amber-500">
+          {t('Sin verificar', 'Unverified')}
+        </Badge>
+      )
+    case 'legacy':
+      return (
+        <Badge variant="secondary" className="px-1 py-0 text-[8.5px] text-muted-foreground">
+          Legacy
+        </Badge>
+      )
+    case 'preview':
+      return (
+        <Badge variant="outline" className="border-sky-500/35 bg-sky-500/10 px-1 py-0 text-[8.5px] text-sky-400">
+          Preview
+        </Badge>
+      )
+  }
+}
+
+function isProfileStale(lastChecked?: string): boolean {
+  if (!lastChecked) return true
+  const ms = Date.now() - new Date(lastChecked).getTime()
+  return Number.isFinite(ms) && ms > 7 * 24 * 60 * 60 * 1000
+}
 
 const UNASSIGNED_VALUE = '__unassigned__'
 const modelKey = (providerId: string, modelId: string) => `${providerId}::${modelId}`
@@ -130,9 +171,9 @@ export function AIProviderSettings() {
   const [registry, setRegistry] = useState<ProviderRegistry>(readProviderRegistry)
   const [editing, setEditing] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [kind, setKind] = useState<ProviderKind>('veo')
+  const [kind, setKind] = useState<ProviderKind>('gemini')
   const [name, setName] = useState('')
-  const [baseUrl, setBaseUrl] = useState(providerKinds[0].defaultUrl)
+  const [baseUrl, setBaseUrl] = useState('https://generativelanguage.googleapis.com/v1beta')
   const [apiKey, setApiKey] = useState('')
   const [loadedModels, setLoadedModels] = useState<AIModel[]>([])
   const [loading, setLoading] = useState(false)
@@ -141,6 +182,9 @@ export function AIProviderSettings() {
   const [catalogOpen, setCatalogOpen] = useState(() => readProviderRegistry().profiles.length === 0)
   const [catalogFilter, setCatalogFilter] = useState<'all' | AITask | 'local'>('all')
   const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({})
+  const [modelSearchByProvider, setModelSearchByProvider] = useState<Record<string, string>>({})
+  const [modelCapFilterByProvider, setModelCapFilterByProvider] = useState<Record<string, 'all' | AITask>>({})
+  const [refreshingId, setRefreshingId] = useState<string | null>(null)
   const selectedKind = providerKinds.find((provider) => provider.id === kind) ?? providerKinds[0]
 
   const filteredCatalog = useMemo(() => {
@@ -207,7 +251,7 @@ export function AIProviderSettings() {
     setEditing(true)
   }
 
-  const startNew = () => openQuickConnect('veo')
+  const startNew = () => openQuickConnect('gemini')
 
   const startEdit = (profile: ProviderProfile) => {
     setEditingId(profile.id)
@@ -266,7 +310,8 @@ export function AIProviderSettings() {
         setEditingId(id)
         setLoadedModels(models)
         if (apiKey) setSessionKey(id, apiKey)
-        setNotice(t(`${models.length} modelos cargados. Revisa sus capacidades y guarda el proveedor.`, `${models.length} models loaded. Review capabilities and save the provider.`))
+        const summary = summarizeDiscoveredModels(models)
+        setNotice(t(`Encontré ${summary}. Revisa sus capacidades y guarda el proveedor.`, `Found ${summary}. Review capabilities and save the provider.`))
       }
     } catch (reason) {
       setLoadedModels([])
@@ -348,12 +393,73 @@ export function AIProviderSettings() {
 
   const updateTask = (task: AITask, value: string) => {
     const nextAssignments = { ...registry.assignments }
+    const nextPinned = { ...(registry.pinnedAssignments ?? {}) }
     if (!value || value === UNASSIGNED_VALUE) {
       delete nextAssignments[task]
+      delete nextPinned[task]
     } else {
       nextAssignments[task] = value
+      nextPinned[task] = true
     }
-    commit({ ...registry, assignments: nextAssignments })
+    commit({ ...registry, assignments: nextAssignments, pinnedAssignments: nextPinned })
+  }
+
+  const updateFallbackTask = (task: AITask, value: string) => {
+    const nextFallbacks = { ...(registry.fallbackAssignments ?? {}) }
+    if (!value || value === UNASSIGNED_VALUE) {
+      delete nextFallbacks[task]
+    } else {
+      nextFallbacks[task] = value
+    }
+    commit({ ...registry, fallbackAssignments: nextFallbacks })
+  }
+
+  const testAndRefreshProvider = async (profile: ProviderProfile) => {
+    if (refreshingId) return
+    setRefreshingId(profile.id)
+    setError('')
+    try {
+      const freshModels = await discoverModels(
+        { id: profile.id, kind: profile.kind, baseUrl: profile.baseUrl },
+        getSessionKey(profile.id),
+      )
+      if (!freshModels.length) {
+        toast.warning(t('Conexión activa pero sin modelos devueltos', 'Connected but no models returned'), {
+          description: profile.name,
+        })
+        return
+      }
+      const nextProfiles = registry.profiles.map((p) =>
+        p.id === profile.id
+          ? { ...p, status: 'connected' as const, models: freshModels, lastChecked: new Date().toISOString(), error: undefined }
+          : p,
+      )
+      const prevAssigned = Object.entries(registry.assignments).filter(([, val]) => splitModelKey(val)[0] === profile.id)
+      const missingAssigned = prevAssigned.filter(([, val]) => {
+        const [, mId] = splitModelKey(val)
+        return !freshModels.some((m) => m.id === mId)
+      })
+      commit({ ...registry, profiles: nextProfiles })
+      const summary = summarizeDiscoveredModels(freshModels)
+      if (missingAssigned.length > 0) {
+        toast.warning(t('Un modelo asignado ya no aparece en el catálogo; se sugirió un reemplazo.', 'An assigned model disappeared from the catalog; a replacement was suggested.'), {
+          description: `${profile.name} · ${summary}`,
+        })
+      } else {
+        toast.success(t('Conexión verificada y catálogo actualizado', 'Connection verified & catalog refreshed'), {
+          description: `${profile.name} · ${summary}`,
+        })
+      }
+    } catch (reason) {
+      const msg = reason instanceof Error ? reason.message : String(reason)
+      const nextProfiles = registry.profiles.map((p) =>
+        p.id === profile.id ? { ...p, status: 'error' as const, error: msg } : p,
+      )
+      commit({ ...registry, profiles: nextProfiles })
+      toast.error(t('Error al probar la conexión', 'Connection test failed'), { description: msg })
+    } finally {
+      setRefreshingId(null)
+    }
   }
 
   const patchModelCapabilities = (profileId: string, modelId: string, capability: ModelCapability) => {
@@ -502,9 +608,15 @@ export function AIProviderSettings() {
                   </p>
                 </div>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => openQuickConnect('compatible')}>
-                {t('IA Local', 'Local AI')}
-              </Button>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <Button type="button" variant="primary" size="sm" onClick={() => openQuickConnect('gemini')} className="gap-1">
+                  <Sparkles size={13} />
+                  {t('Conectar Google', 'Connect Google')}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => openQuickConnect('compatible')}>
+                  {t('IA Local', 'Local AI')}
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ) : (
@@ -512,6 +624,21 @@ export function AIProviderSettings() {
             {registry.profiles.map((profile) => {
               const supported = AI_TASKS.filter((task) => profile.models.some((m) => m.capabilities.includes(task)))
               const modelsOpen = Boolean(expandedProviders[profile.id])
+              const stale = isProfileStale(profile.lastChecked)
+              const dotClass =
+                profile.status === 'error'
+                  ? 'bg-destructive'
+                  : stale || profile.status === 'pending'
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-500'
+              const searchQuery = (modelSearchByProvider[profile.id] ?? '').trim().toLowerCase()
+              const capFilter = modelCapFilterByProvider[profile.id] ?? 'all'
+              const visibleModels = profile.models.filter((m) => {
+                if (capFilter !== 'all' && !m.capabilities.includes(capFilter)) return false
+                if (!searchQuery) return true
+                return m.name.toLowerCase().includes(searchQuery) || m.id.toLowerCase().includes(searchQuery)
+              })
+              const isRefreshing = refreshingId === profile.id
               return (
                 <Card key={profile.id} className="gap-2.5 border-border/80 bg-card p-3.5 shadow-xs">
                   <div className="flex items-start justify-between gap-3">
@@ -521,6 +648,7 @@ export function AIProviderSettings() {
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`inline-block size-2 shrink-0 rounded-full ${dotClass}`} title={profile.status === 'error' ? profile.error : stale ? t('Más de 7 días sin actualizar', 'Stale (>7 days)') : t('Conectado', 'Connected')} />
                           <strong className="text-xs font-semibold text-foreground">{profile.name}</strong>
                           <Badge variant="outline" className="gap-1 border-emerald-500/35 bg-emerald-500/10 text-[9.5px] text-emerald-500">
                             <Check size={10} />
@@ -533,11 +661,23 @@ export function AIProviderSettings() {
                           ))}
                         </div>
                         <p className="m-0 mt-1 truncate text-[10.5px] text-muted-foreground">
-                          {providerKinds.find((item) => item.id === profile.kind)?.name} · {profile.models.length} {t('modelos', 'models')}
+                          {providerKinds.find((item) => item.id === profile.kind)?.name} · {summarizeDiscoveredModels(profile.models)}
                         </p>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={isRefreshing}
+                        onClick={() => void testAndRefreshProvider(profile)}
+                        title={t('Probar conexión y actualizar modelos', 'Test connection and refresh models')}
+                        className="gap-1 text-[10.5px]"
+                      >
+                        <RefreshCw size={11} className={isRefreshing ? 'animate-spin' : ''} />
+                        {isRefreshing ? t('Probando…', 'Testing…') : t('Probar', 'Test')}
+                      </Button>
                       <Button
                         type="button"
                         variant="ghost"
@@ -552,11 +692,11 @@ export function AIProviderSettings() {
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        title={t('Editar y actualizar', 'Edit and refresh')}
+                        title={t('Editar clave y URL', 'Edit key and URL')}
                         aria-label={t('Editar proveedor', 'Edit provider')}
                         onClick={() => startEdit(profile)}
                       >
-                        <RefreshCw size={13} />
+                        <KeyRound size={13} />
                       </Button>
                       <Button
                         type="button"
@@ -573,44 +713,98 @@ export function AIProviderSettings() {
                   </div>
 
                   {modelsOpen && (
-                    <div className="max-h-44 overflow-auto rounded-lg border border-border/70 bg-secondary/20">
-                      {profile.models.slice(0, 60).map((model) => (
-                        <div
-                          key={model.id}
-                          className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-2.5 py-2 last:border-0"
-                        >
-                          <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-foreground/85" title={model.id}>
-                            {model.name}
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {AI_TASKS.filter((capability) =>
-                              (PROVIDER_ALLOWED_CAPABILITIES[profile.kind] ?? AI_TASKS).includes(capability),
-                            ).map((capability) => {
-                              const active = model.capabilities.includes(capability)
-                              return (
-                                <button
-                                  key={capability}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => patchModelCapabilities(profile.id, model.id, capability)}
-                                  className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
-                                    active
-                                      ? 'border-primary/45 bg-primary/15 text-primary'
-                                      : 'border-border/70 bg-card text-muted-foreground hover:border-border hover:text-foreground'
-                                  }`}
-                                >
-                                  {t(...capabilityNames[capability])}
-                                </button>
-                              )
-                            })}
-                          </div>
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="relative min-w-[150px] flex-1">
+                          <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            value={modelSearchByProvider[profile.id] ?? ''}
+                            onChange={(e) =>
+                              setModelSearchByProvider((prev) => ({ ...prev, [profile.id]: e.target.value }))
+                            }
+                            placeholder={t('Buscar modelo…', 'Search model…')}
+                            aria-label={t('Buscar modelo', 'Search model')}
+                            className="h-7 pl-6 text-[10.5px]"
+                          />
                         </div>
-                      ))}
-                      {profile.models.length > 60 && (
-                        <p className="m-0 px-2.5 py-1.5 text-[10px] text-muted-foreground">
-                          {t(`Se muestran 60 de ${profile.models.length}.`, `Showing 60 of ${profile.models.length}.`)}
-                        </p>
-                      )}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {(['all', ...supported] as const).map((cap) => (
+                            <button
+                              key={cap}
+                              type="button"
+                              aria-pressed={capFilter === cap}
+                              onClick={() =>
+                                setModelCapFilterByProvider((prev) => ({ ...prev, [profile.id]: cap }))
+                              }
+                              className={`rounded-full border px-2 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                                capFilter === cap
+                                  ? 'border-primary/45 bg-primary/15 text-primary'
+                                  : 'border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              {cap === 'all' ? t('Todos', 'All') : t(...capabilityNames[cap])}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="max-h-52 overflow-auto rounded-lg border border-border/70 bg-secondary/20">
+                        {visibleModels.slice(0, 60).map((model) => {
+                          const badge = getModelBadge(model)
+                          return (
+                            <div
+                              key={model.id}
+                              className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-2.5 py-2 last:border-0"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate text-[11px] font-medium text-foreground" title={model.name}>
+                                    {model.name}
+                                  </span>
+                                  {renderModelBadge(badge)}
+                                </div>
+                                {model.name !== model.id && (
+                                  <span className="block truncate font-mono text-[9.5px] text-muted-foreground" title={model.id}>
+                                    {model.id}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {AI_TASKS.filter((capability) =>
+                                  (PROVIDER_ALLOWED_CAPABILITIES[profile.kind] ?? AI_TASKS).includes(capability),
+                                ).map((capability) => {
+                                  const active = model.capabilities.includes(capability)
+                                  return (
+                                    <button
+                                      key={capability}
+                                      type="button"
+                                      aria-pressed={active}
+                                      onClick={() => patchModelCapabilities(profile.id, model.id, capability)}
+                                      className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                                        active
+                                          ? 'border-primary/45 bg-primary/15 text-primary'
+                                          : 'border-border/70 bg-card text-muted-foreground hover:border-border hover:text-foreground'
+                                      }`}
+                                    >
+                                      {t(...capabilityNames[capability])}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )
+                        })}
+                        {visibleModels.length === 0 && (
+                          <p className="m-0 px-2.5 py-3 text-center text-[10.5px] text-muted-foreground">
+                            {t('No hay modelos que coincidan con este filtro.', 'No models match this filter.')}
+                          </p>
+                        )}
+                        {visibleModels.length > 60 && (
+                          <p className="m-0 px-2.5 py-1.5 text-[10px] text-muted-foreground">
+                            {t(`Se muestran 60 de ${visibleModels.length}. Usa el buscador para filtrar.`, `Showing 60 of ${visibleModels.length}. Use search to filter.`)}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </Card>
@@ -633,47 +827,78 @@ export function AIProviderSettings() {
           {AI_TASKS.map((task) => {
             const Icon = taskIcons[task]
             const value = registry.assignments[task] ?? ''
+            const fallbackValue = registry.fallbackAssignments?.[task] ?? ''
             const options = modelOptions.filter((option) => assignmentIsCompatible(task, option.value))
+            const fallbackOptions = options.filter((option) => option.value !== value)
             return (
-              <div key={task} className="grid grid-cols-1 items-center gap-2 px-3.5 py-2.5 sm:grid-cols-[minmax(145px,.85fr)_minmax(0,1.4fr)]">
-                <div className="flex items-center gap-2">
-                  <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md border ${value ? 'border-primary/30 bg-primary/12 text-primary' : 'border-border bg-secondary text-muted-foreground'}`}>
-                    <Icon size={12} />
-                  </span>
-                  <span className="text-xs font-medium text-foreground">{t(...taskNames[task])}</span>
-                </div>
+              <div key={task} className="space-y-1.5 px-3.5 py-2.5">
+                <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(145px,.85fr)_minmax(0,1.4fr)]">
+                  <div className="flex items-center gap-2">
+                    <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md border ${value ? 'border-primary/30 bg-primary/12 text-primary' : 'border-border bg-secondary text-muted-foreground'}`}>
+                      <Icon size={12} />
+                    </span>
+                    <span className="text-xs font-medium text-foreground">{t(...taskNames[task])}</span>
+                  </div>
 
-                <div className="flex items-center gap-2">
-                  <Select
-                    value={value || UNASSIGNED_VALUE}
-                    onValueChange={(next) => updateTask(task, next)}
-                  >
-                    <SelectTrigger aria-label={t(...taskNames[task])} className="h-8 flex-1 min-w-0 rounded-lg text-xs">
-                      <SelectValue placeholder={t('Sin asignar', 'Unassigned')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={UNASSIGNED_VALUE}>{t('Sin asignar', 'Unassigned')}</SelectItem>
-                      {options.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  {options.length === 0 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => openQuickConnect(recommendedKindForTask[task])}
-                      className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-[10.5px]"
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={value || UNASSIGNED_VALUE}
+                      onValueChange={(next) => updateTask(task, next)}
                     >
-                      <Plus size={11} />
-                      {t('Conectar', 'Connect')}
-                    </Button>
-                  )}
+                      <SelectTrigger aria-label={t(...taskNames[task])} className="h-8 flex-1 min-w-0 rounded-lg text-xs">
+                        <SelectValue placeholder={t('Sin asignar', 'Unassigned')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={UNASSIGNED_VALUE}>{t('Sin asignar', 'Unassigned')}</SelectItem>
+                        {options.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    {options.length === 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => openQuickConnect(recommendedKindForTask[task])}
+                        className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-[10.5px]"
+                      >
+                        <Plus size={11} />
+                        {t('Conectar', 'Connect')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
+
+                {value && fallbackOptions.length > 0 && (
+                  <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(145px,.85fr)_minmax(0,1.4fr)]">
+                    <span className="pl-8 text-[10px] text-muted-foreground">
+                      {t('Respaldo automático', 'Fallback model')}
+                    </span>
+                    <Select
+                      value={fallbackValue || UNASSIGNED_VALUE}
+                      onValueChange={(next) => updateFallbackTask(task, next)}
+                    >
+                      <SelectTrigger
+                        aria-label={`${t('Respaldo', 'Fallback')} ${t(...taskNames[task])}`}
+                        className="h-7 rounded-lg text-[11px] text-muted-foreground"
+                      >
+                        <SelectValue placeholder={t('Sin respaldo', 'No fallback')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={UNASSIGNED_VALUE}>{t('Sin respaldo', 'No fallback')}</SelectItem>
+                        {fallbackOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             )
           })}

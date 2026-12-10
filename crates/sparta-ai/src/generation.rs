@@ -207,13 +207,31 @@ pub async fn generate_image(
                 AppError::InvalidRequest("La URL del proveedor no admite esta ruta.".to_string())
             })?
             .push(&format!("{}:generateContent", request.model_id));
+        let mut parts: Vec<Value> = Vec::with_capacity(request.reference_images.len() + 1);
+        for reference in &request.reference_images {
+            let clean_b64 = reference
+                .data_base64
+                .split_once(',')
+                .map(|(_, b)| b)
+                .unwrap_or(&reference.data_base64);
+            if !clean_b64.is_empty() {
+                parts.push(json!({
+                    "inlineData": {
+                        "mimeType": reference.mime_type,
+                        "data": clean_b64
+                    }
+                }));
+            }
+        }
+        parts.push(json!({
+            "text": request.prompt
+        }));
         let payload = json!({
-            "contents": [{
-                "parts": [{
-                    "text": format!("Generate a high-quality cinematic visual ({aspect} aspect ratio, no text watermark): {}", request.prompt)
-                }]
-            }],
-            "generationConfig": { "responseModalities": ["TEXT", "IMAGE"] }
+            "contents": [{ "parts": parts }],
+            "generationConfig": {
+                "responseModalities": ["IMAGE"],
+                "imageConfig": { "aspectRatio": aspect }
+            }
         });
         let response = send_request(
             client.post(url).header("x-goog-api-key", api_key).json(&payload),
@@ -350,7 +368,22 @@ pub async fn generate_gemini_tts(
         .and_then(Value::as_str)
         .unwrap_or("audio/L16;rate=24000");
 
-    let ext = if mime.contains("mpeg") || mime.contains("mp3") {
+    let lower_mime = mime.to_ascii_lowercase();
+    if lower_mime.starts_with("audio/l16") || lower_mime.starts_with("audio/pcm") {
+        let raw_b64 = data.split_once(',').map(|(_, b)| b).unwrap_or(data);
+        let pcm = BASE64
+            .decode(raw_b64)
+            .map_err(|_| AppError::Provider("No se pudo decodificar el audio PCM de Gemini TTS.".to_string()))?;
+        let sample_rate = sample_rate_from_mime(mime);
+        let wav = pcm16_to_wav(&pcm, sample_rate, 1);
+        return Ok(GeneratedMediaResult {
+            data_base64: BASE64.encode(&wav),
+            mime_type: "audio/wav".to_string(),
+            extension: "wav".to_string(),
+        });
+    }
+
+    let ext = if lower_mime.contains("mpeg") || lower_mime.contains("mp3") {
         "mp3"
     } else {
         "wav"
@@ -361,4 +394,60 @@ pub async fn generate_gemini_tts(
         mime_type: mime.to_string(),
         extension: ext.to_string(),
     })
+}
+
+/// Extracts `rate=<Hz>` from a MIME type such as `audio/L16;rate=24000` (defaults to 24000 Hz).
+pub fn sample_rate_from_mime(mime: &str) -> u32 {
+    mime.split(';')
+        .find_map(|p| p.trim().strip_prefix("rate=")?.parse().ok())
+        .unwrap_or(24_000)
+}
+
+/// Wraps raw 16-bit little-endian PCM bytes in a standard 44-byte RIFF/WAVE header.
+pub fn pcm16_to_wav(pcm: &[u8], sample_rate: u32, channels: u16) -> Vec<u8> {
+    let byte_rate = sample_rate.saturating_mul(channels as u32).saturating_mul(2);
+    let block_align = channels.saturating_mul(2);
+    let data_len = pcm.len() as u32;
+    let mut out = Vec::with_capacity(44 + pcm.len());
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36u32.saturating_add(data_len)).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&channels.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&block_align.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    out.extend_from_slice(pcm);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_rate_from_mime_parses_rate_or_defaults() {
+        assert_eq!(sample_rate_from_mime("audio/L16;rate=24000"), 24_000);
+        assert_eq!(sample_rate_from_mime("audio/pcm; codec=pcm; rate=16000"), 16_000);
+        assert_eq!(sample_rate_from_mime("audio/L16"), 24_000);
+    }
+
+    #[test]
+    fn pcm16_to_wav_produces_valid_44_byte_riff_header() {
+        let pcm = vec![0u8; 480];
+        let wav = pcm16_to_wav(&pcm, 24_000, 1);
+        assert_eq!(wav.len(), 44 + 480);
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(&wav[8..12], b"WAVE");
+        assert_eq!(&wav[12..16], b"fmt ");
+        assert_eq!(&wav[36..40], b"data");
+        let riff_size = u32::from_le_bytes(wav[4..8].try_into().unwrap());
+        let data_size = u32::from_le_bytes(wav[40..44].try_into().unwrap());
+        assert_eq!(riff_size, 36 + 480);
+        assert_eq!(data_size, 480);
+    }
 }

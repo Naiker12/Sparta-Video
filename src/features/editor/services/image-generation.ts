@@ -93,15 +93,12 @@ export async function generateAIImage(input: {
       body: JSON.stringify({
         contents: [
           {
-            parts: [
-              {
-                text: `Generate a high-quality cinematic visual (${aspectRatio} aspect ratio, no text watermark): ${prompt}`,
-              },
-            ],
+            parts: [{ text: prompt }],
           },
         ],
         generationConfig: {
-          responseModalities: ['TEXT', 'IMAGE'],
+          responseModalities: ['IMAGE'],
+          imageConfig: { aspectRatio },
         },
       }),
       signal: signal ?? AbortSignal.timeout(90_000),

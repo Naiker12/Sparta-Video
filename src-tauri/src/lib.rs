@@ -4,8 +4,8 @@ mod state;
 
 use commands::chat::{chat_cancel, chat_stream, chat_with_provider, run_agent};
 use commands::generation::{
-    generate_ai_image, generate_ai_image_asset, generate_elevenlabs_audio, generate_gemini_tts,
-    generate_tts_asset, list_elevenlabs_voices,
+    generate_ai_image, generate_ai_image_asset, generate_ai_video_asset, generate_elevenlabs_audio,
+    generate_gemini_tts, generate_tts_asset, list_elevenlabs_voices,
 };
 use commands::media::{
     clear_media_cache, detect_scenes, detect_silence, ensure_thumbnail, get_media_cache_stats,
@@ -29,6 +29,7 @@ pub fn run() {
             generate_elevenlabs_audio,
             generate_ai_image,
             generate_ai_image_asset,
+            generate_ai_video_asset,
             generate_gemini_tts,
             generate_tts_asset,
             chat_with_provider,

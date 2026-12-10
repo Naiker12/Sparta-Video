@@ -712,12 +712,10 @@ pub async fn list_models(
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            let has_generate_content = methods.iter().any(|value| {
-                value
-                    .as_str()
-                    .is_some_and(|method| method.eq_ignore_ascii_case("generateContent"))
-            });
-            let mut capabilities = if request.kind == "elevenlabs" {
+            let method_names: Vec<&str> = methods.iter().filter_map(Value::as_str).collect();
+            let capabilities = if request.kind == "gemini" {
+                gemini_capabilities(&id, &method_names)
+            } else if request.kind == "elevenlabs" {
                 let mut result = Vec::new();
                 if row
                     .get("can_do_text_to_speech")
@@ -755,13 +753,8 @@ pub async fn list_models(
             } else {
                 infer_capabilities(&request.kind, &id)
             };
-            if request.kind == "gemini"
-                && !has_generate_content
-                && !capabilities
-                    .iter()
-                    .any(|value| value == "image" || value == "video" || value == "voice")
-            {
-                capabilities.retain(|value| value != "text");
+            if capabilities.is_empty() {
+                return None;
             }
             Some(ProviderModel {
                 id,
@@ -785,12 +778,48 @@ pub async fn list_models(
     Ok(models)
 }
 
+pub fn gemini_capabilities(id: &str, methods: &[&str]) -> Vec<String> {
+    let id = id.to_ascii_lowercase();
+    let has = |m: &str| methods.iter().any(|x| x.eq_ignore_ascii_case(m));
+
+    // 1) Imagen (endpoint :predict)
+    if id.contains("imagen") {
+        return vec!["image".to_string()];
+    }
+    // 2) Nano Banana: Gemini models with image output via generateContent
+    //    (gemini-3.1-flash-image, gemini-3-pro-image, gemini-3.1-flash-lite-image, gemini-2.5-flash-image, *-image-preview...)
+    if id.contains("-image") {
+        return vec!["image".to_string()];
+    }
+    // 3) Gemini TTS (generateContent with audio output)
+    if id.contains("tts") {
+        return vec!["voice".to_string()];
+    }
+    // 4) Veo (predictLongRunning)
+    if id.contains("veo") || has("predictLongRunning") {
+        return vec!["video".to_string()];
+    }
+    // 5) Embeddings, AQA, moderation: not usable for any app task
+    if id.contains("embedding") || id.starts_with("aqa") || id.contains("moderation") {
+        return vec![];
+    }
+    // 6) Text
+    if has("generateContent") {
+        return vec!["text".to_string()];
+    }
+    vec![]
+}
+
 pub fn infer_capabilities(kind: &str, model_id: &str) -> Vec<String> {
     let id = model_id.to_ascii_lowercase();
+    if id.contains("embedding") || id.contains("moderation") || id.starts_with("aqa") {
+        return vec![];
+    }
     let mut capabilities = Vec::new();
     if id.contains("dall-e")
         || id.contains("gpt-image")
         || id.contains("imagen")
+        || id.contains("-image")
         || id.contains("flux")
         || id.contains("stable-diffusion")
         || id.contains("image-gen")
@@ -858,12 +887,48 @@ mod tests {
     #[test]
     fn infers_capabilities_from_model_ids() {
         assert_eq!(infer_capabilities("openai", "gpt-4o"), vec!["text"]);
+        assert!(infer_capabilities("openai", "text-embedding-3-large").is_empty());
         assert_eq!(
             infer_capabilities("openai", "whisper-1"),
             vec!["transcription"]
         );
         assert!(infer_capabilities("openai", "gpt-image-1").contains(&"image".to_string()));
         assert!(infer_capabilities("openai", "tts-1").contains(&"voice".to_string()));
+    }
+
+    #[test]
+    fn gemini_nano_banana_is_image_not_text() {
+        for id in [
+            "gemini-3.1-flash-image",
+            "gemini-3-pro-image",
+            "gemini-3.1-flash-lite-image",
+            "gemini-2.5-flash-image",
+            "gemini-3-pro-image-preview",
+        ] {
+            assert_eq!(
+                gemini_capabilities(id, &["generateContent"]),
+                vec!["image"],
+                "{id}"
+            );
+        }
+        assert_eq!(
+            gemini_capabilities("imagen-4.0-generate-001", &["predict"]),
+            vec!["image"]
+        );
+        assert_eq!(
+            gemini_capabilities("gemini-2.5-flash-preview-tts", &["generateContent"]),
+            vec!["voice"]
+        );
+        assert_eq!(
+            gemini_capabilities("veo-3.0-generate-001", &["predictLongRunning"]),
+            vec!["video"]
+        );
+        assert!(gemini_capabilities("gemini-embedding-001", &["embedContent"]).is_empty());
+        assert!(gemini_capabilities("aqa", &["generateAnswer"]).is_empty());
+        assert_eq!(
+            gemini_capabilities("gemini-2.5-flash", &["generateContent"]),
+            vec!["text"]
+        );
     }
 
     #[tokio::test]

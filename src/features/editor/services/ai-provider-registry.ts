@@ -36,7 +36,12 @@ export const providerKinds: { id: ProviderKind; name: string; defaultUrl: string
   { id: 'compatible', name: 'Compatible con OpenAI', defaultUrl: 'http://localhost:11434/v1', keyRequired: false },
 ]
 
-export const modelSchema = z.object({ id: z.string().min(1), name: z.string().min(1), capabilities: z.array(z.enum(['text', 'image', 'video', 'voice', 'audio', 'transcription'])) })
+export const modelSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  capabilities: z.array(z.enum(['text', 'image', 'video', 'voice', 'audio', 'transcription'])),
+  verified: z.boolean().optional(),
+})
 export const profileSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(['openai', 'anthropic', 'gemini', 'veo', 'fal', 'runway', 'video_local', 'compatible', 'groq', 'deepseek', 'openrouter', 'mistral', 'elevenlabs']),
@@ -48,7 +53,12 @@ export const profileSchema = z.object({
   lastChecked: z.string().optional(),
   error: z.string().optional(),
 })
-export const registrySchema = z.object({ profiles: z.array(profileSchema), assignments: z.record(z.string(), z.string()) })
+export const registrySchema = z.object({
+  profiles: z.array(profileSchema),
+  assignments: z.record(z.string(), z.string()),
+  fallbackAssignments: z.record(z.string(), z.string()).optional(),
+  pinnedAssignments: z.record(z.string(), z.boolean()).optional(),
+})
 export type AIModel = z.infer<typeof modelSchema>
 export type ProviderProfile = z.infer<typeof profileSchema>
 export type ProviderRegistry = z.infer<typeof registrySchema>
@@ -80,8 +90,9 @@ export function supportsTextChatKind(kind: ProviderKind): boolean {
 function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, model: AIModel): number {
   const id = `${profile.kind}:${model.id}:${model.name}`.toLowerCase()
   let score = 10
+  if (model.verified === false) score -= 5
   if (task === 'text') {
-    if (/gemini-2\.5-pro|gemini-2\.5-flash|claude-3\.7|claude-sonnet-4|gpt-4o|gpt-5/.test(id)) score += 60
+    if (/gemini-3|gemini-2\.5-pro|gemini-2\.5-flash|claude-sonnet-4|claude-opus-4|gpt-5|gpt-4\.1|gpt-4o/.test(id)) score += 60
     else if (/gemini-2\.0|gemini-1\.5|claude|gpt-4|deepseek|qwen|llama-3\.3|gpt-oss/.test(id)) score += 45
     if (profile.kind === 'gemini' || profile.kind === 'openai' || profile.kind === 'anthropic') score += 15
     if (/preview|exp/.test(id)) score -= 2
@@ -97,64 +108,68 @@ function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, mode
     if (/text_to_sound_v3|text_to_sound_v2/.test(id)) score += 60
     else if (/sound|music|audio/.test(id)) score += 35
   } else if (task === 'image') {
-    if (/imagen-3|imagen-4|gpt-image|flux/.test(id)) score += 60
-    else if (/dall-e|image/.test(id)) score += 40
+    if (/gemini-3\.1-flash-image(?!-lite)/.test(id)) score += 75 // Nano Banana 2 (default)
+    else if (/gemini-3-pro-image/.test(id)) score += 70 // Nano Banana Pro
+    else if (/gemini-3\.1-flash-lite-image/.test(id)) score += 60 // Nano Banana 2 Lite
+    else if (/imagen-4|gpt-image|flux/.test(id)) score += 60
+    else if (/gemini-2\.5-flash-image/.test(id)) score += 50 // Nano Banana legacy
+    else if (/imagen-3|dall-e|image/.test(id)) score += 40
   }
   return score
 }
 
-const CURATED_GEMINI_MULTIMODAL: AIModel[] = [
-  { id: 'imagen-3.0-generate-002', name: 'Google Imagen 3', capabilities: ['image'] },
-  { id: 'gemini-2.0-flash-preview-image-generation', name: 'Gemini 2.0 Flash Image', capabilities: ['image'] },
-  { id: 'gemini-2.5-flash-preview-tts', name: 'Gemini 2.5 Flash TTS (Voz)', capabilities: ['voice'] },
-  { id: 'gemini-2.5-pro-preview-tts', name: 'Gemini 2.5 Pro TTS (Voz)', capabilities: ['voice'] },
-  { id: 'veo-3.0-generate-preview', name: 'Google Veo 3', capabilities: ['video'] },
-  { id: 'veo-2.0-generate-001', name: 'Google Veo 2', capabilities: ['video'] },
+const CURATED_GEMINI_FALLBACK: AIModel[] = [
+  { id: 'gemini-3.1-flash-image', name: 'Nano Banana 2', capabilities: ['image'], verified: false },
+  { id: 'gemini-3-pro-image', name: 'Nano Banana Pro', capabilities: ['image'], verified: false },
+  { id: 'gemini-3.1-flash-lite-image', name: 'Nano Banana 2 Lite', capabilities: ['image'], verified: false },
+  { id: 'gemini-2.5-flash-image', name: 'Nano Banana (legacy)', capabilities: ['image'], verified: false },
 ]
 
 function mergeCuratedGeminiModels(models: AIModel[]): AIModel[] {
-  const map = new Map<string, AIModel>()
-  for (const m of models) map.set(m.id, m)
-  for (const curated of CURATED_GEMINI_MULTIMODAL) {
-    if (!map.has(curated.id)) {
-      map.set(curated.id, curated)
-    }
-  }
-  return Array.from(map.values())
+  const hasImage = models.some((m) => m.capabilities.includes('image'))
+  if (hasImage) return models
+  const seen = new Set(models.map((m) => m.id))
+  return [...models, ...CURATED_GEMINI_FALLBACK.filter((c) => !seen.has(c.id))]
 }
 
 export function sanitizeAndAutoAssignRegistry(registry: ProviderRegistry): ProviderRegistry {
   const profiles: ProviderProfile[] = registry.profiles.map((profile) => {
     const allowed = PROVIDER_ALLOWED_CAPABILITIES[profile.kind] ?? supportedCapabilities
     const baseModels = profile.kind === 'gemini' ? mergeCuratedGeminiModels(profile.models) : profile.models
-    const models = baseModels.map((model) => {
-      const filtered = model.capabilities.filter((cap) => allowed.includes(cap))
-      return {
+    const models = baseModels
+      .map((model) => ({
         ...model,
-        capabilities: filtered.length > 0 ? filtered : [allowed[0]],
-      }
-    })
+        capabilities: model.capabilities.filter((cap) => allowed.includes(cap)),
+      }))
+      .filter((model) => model.capabilities.length > 0)
     return { ...profile, models }
   })
 
   const tasks: ModelCapability[] = ['text', 'image', 'video', 'voice', 'audio']
   const assignments: Record<string, string> = { ...registry.assignments }
+  const fallbackAssignments: Record<string, string> = { ...(registry.fallbackAssignments ?? {}) }
+  const pinnedAssignments: Record<string, boolean> = { ...(registry.pinnedAssignments ?? {}) }
+
+  const isKeyValidForTask = (key: string | undefined, task: ModelCapability) => {
+    if (!key) return false
+    const idx = key.indexOf('::')
+    if (idx < 0) return false
+    const pId = key.slice(0, idx)
+    const mId = key.slice(idx + 2)
+    const prof = profiles.find((p) => p.id === pId)
+    const mod = prof?.models.find((m) => m.id === mId)
+    return Boolean(prof && mod && mod.capabilities.includes(task))
+  }
 
   for (const task of tasks) {
     const currentKey = assignments[task]
-    const currentValid = (() => {
-      if (!currentKey) return false
-      const idx = currentKey.indexOf('::')
-      if (idx < 0) return false
-      const pId = currentKey.slice(0, idx)
-      const mId = currentKey.slice(idx + 2)
-      const prof = profiles.find((p) => p.id === pId)
-      const mod = prof?.models.find((m) => m.id === mId)
-      return Boolean(prof && mod && mod.capabilities.includes(task))
-    })()
+    const currentValid = isKeyValidForTask(currentKey, task)
 
-    if (!currentValid) {
+    if (currentValid && pinnedAssignments[task]) {
+      // Keep user-pinned assignment
+    } else if (!currentValid) {
       delete assignments[task]
+      delete pinnedAssignments[task]
       const candidates: Array<{ key: string; score: number }> = []
       for (const prof of profiles) {
         for (const mod of prof.models) {
@@ -171,9 +186,54 @@ export function sanitizeAndAutoAssignRegistry(registry: ProviderRegistry): Provi
         assignments[task] = candidates[0].key
       }
     }
+
+    const fbKey = fallbackAssignments[task]
+    if (fbKey && (!isKeyValidForTask(fbKey, task) || fbKey === assignments[task])) {
+      delete fallbackAssignments[task]
+    }
   }
 
-  return { profiles, assignments }
+  return {
+    profiles,
+    assignments,
+    ...(Object.keys(fallbackAssignments).length > 0 ? { fallbackAssignments } : {}),
+    ...(Object.keys(pinnedAssignments).length > 0 ? { pinnedAssignments } : {}),
+  }
+}
+
+export type ModelBadgeKind = 'recommended' | 'unverified' | 'legacy' | 'preview'
+
+export function getModelBadge(model: AIModel): ModelBadgeKind | null {
+  if (model.verified === false) return 'unverified'
+  const id = model.id.toLowerCase()
+  if (/gemini-3\.1-flash-image(?!-lite)|gemini-3-pro-image|veo-3|eleven_multilingual_v2|gpt-5|claude-sonnet-4|claude-opus-4/.test(id)) {
+    return 'recommended'
+  }
+  if (/gemini-2\.5-flash-image|gemini-2\.0|veo-2|dall-e-2/.test(id)) {
+    return 'legacy'
+  }
+  if (/preview|exp/.test(id)) {
+    return 'preview'
+  }
+  return null
+}
+
+export function summarizeDiscoveredModels(models: AIModel[]): string {
+  const counts: Record<AITask, number> = { text: 0, image: 0, video: 0, voice: 0, audio: 0 }
+  for (const model of models) {
+    for (const task of AI_TASKS) {
+      if (model.capabilities.includes(task)) counts[task] += 1
+    }
+  }
+  const labels: Record<AITask, string> = {
+    text: 'texto',
+    image: 'imagen',
+    video: 'video',
+    voice: 'voz',
+    audio: 'audio',
+  }
+  const parts = AI_TASKS.filter((task) => counts[task] > 0).map((task) => `${counts[task]} ${labels[task]}`)
+  return parts.length > 0 ? `${models.length} modelos (${parts.join(' · ')})` : `${models.length} modelos`
 }
 
 export function readProviderRegistry(): ProviderRegistry {
@@ -353,27 +413,39 @@ export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind
     const headers: Record<string, string> = apiKey ? { 'x-goog-api-key': apiKey } : {}
     const result = await requestJson(`${root}/models`, headers)
     const raw = result && typeof result === 'object' && Array.isArray((result as { models?: unknown }).models) ? (result as { models: unknown[] }).models : []
-    const discovered = raw.map((item) => {
-      const row = item as { name?: string; displayName?: string; supportedGenerationMethods?: string[] }
-      const id = row.name?.replace(/^models\//, '') ?? ''
-      const supports = row.supportedGenerationMethods ?? []
-      const capabilities: ModelCapability[] = supports.some((method) => /generateContent/i.test(method)) ? ['text'] : []
-      if (supports.some((method) => /generateImages/i.test(method)) || /imagen|image/i.test(id)) capabilities.push('image')
-      if (/veo|video/i.test(id)) capabilities.push('video')
-      if (/tts|speech|voice/i.test(id)) capabilities.push('voice')
-      if (/audio|transcri|percep/i.test(id)) capabilities.push('audio')
-      if (/transcri/i.test(id)) capabilities.push('transcription')
-      return { id, displayName: row.displayName, capabilities }
-    })
-    const seen = new Set(discovered.map((m) => m.id))
-    const merged = [
-      ...discovered,
-      ...CURATED_GEMINI_MULTIMODAL.filter((c) => !seen.has(c.id)).map((c) => ({
-        id: c.id,
-        displayName: c.name,
-        capabilities: c.capabilities,
-      })),
-    ]
+    const discovered = raw
+      .map((item) => {
+        const row = item as { name?: string; displayName?: string; supportedGenerationMethods?: string[] }
+        const id = row.name?.replace(/^models\//, '') ?? ''
+        const lower = id.toLowerCase()
+        const supports = row.supportedGenerationMethods ?? []
+        let capabilities: ModelCapability[] = []
+        if (lower.includes('imagen') || lower.includes('-image')) {
+          capabilities = ['image']
+        } else if (lower.includes('tts')) {
+          capabilities = ['voice']
+        } else if (lower.includes('veo') || supports.some((m) => /predictLongRunning/i.test(m))) {
+          capabilities = ['video']
+        } else if (lower.includes('embedding') || lower.startsWith('aqa') || lower.includes('moderation')) {
+          capabilities = []
+        } else if (supports.some((m) => /generateContent/i.test(m))) {
+          capabilities = ['text']
+        }
+        return { id, displayName: row.displayName, capabilities }
+      })
+      .filter((m) => m.id && m.capabilities.length > 0)
+    const hasImage = discovered.some((m) => m.capabilities.includes('image'))
+    const merged = hasImage
+      ? discovered
+      : [
+          ...discovered,
+          ...CURATED_GEMINI_FALLBACK.map((c) => ({
+            id: c.id,
+            displayName: c.name,
+            capabilities: c.capabilities,
+            verified: false,
+          })),
+        ]
     body = { data: merged }
   }
   const rows = listFrom(body)
@@ -385,7 +457,10 @@ export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind
       : inferredTextCapabilities(id)
     const name = item && typeof item === 'object' && typeof (item as { displayName?: unknown }).displayName === 'string'
       ? (item as { displayName: string }).displayName : id
-    return { id, name, capabilities: customCapabilities }
+    const verified = item && typeof item === 'object' && typeof (item as { verified?: unknown }).verified === 'boolean'
+      ? (item as { verified: boolean }).verified : undefined
+    if (customCapabilities.length === 0) return null
+    return verified !== undefined ? { id, name, capabilities: customCapabilities, verified } : { id, name, capabilities: customCapabilities }
   }).filter((model): model is AIModel => model !== null)
   return models.sort((a, b) => a.name.localeCompare(b.name))
 }
