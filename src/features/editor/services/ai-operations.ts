@@ -289,15 +289,16 @@ function extractMarkdownVideoGuide(text: string): AIVideoGuide | null {
     const m = matches[i]
     const startIdx = (m.index ?? 0) + m[0].length
     const nextIdx = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length
-    const chunk = text.slice(startIdx, nextIdx).split(/^\s*(?:#{1,6}\s*|---+\s*$|\*\*Checklist)/im)[0] ?? ''
+    const chunk = text.slice(startIdx, nextIdx).split(/^\s*(?:#{1,6}\s*|---+\s*$|\*\*(?:Checklist|Propuesta))/im)[0] ?? ''
 
     const cleanInline = (val: string) =>
       val
         .replace(/^\*+|\*+$/g, '')
+        .replace(/^`+|`+$/g, '')
         .replace(/^[“"']|[”"']$/g, '')
         .trim()
 
-    const explicitTitle = chunk.match(/\*{0,2}(?:t[íi]tulo|title)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
+    const explicitTitle = chunk.match(/\*{0,2}(?:t[íi]tulo(?:\s+\w+)?|title)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
     const title = cleanInline(explicitTitle || m[3] || `Escena ${m[1]}`)
     const timeRange = cleanInline(m[2] || `${i * 5}s-${(i + 1) * 5}s`)
 

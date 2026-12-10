@@ -1621,8 +1621,8 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             message.role === 'assistant'
               ? (parseToolCallProposal(message.toolCalls) ?? extractAIProposal(message.content))
               : null
-          const standaloneGuide = message.role === 'assistant' && !proposal ? extractAIVideoGuide(message.content) : null
-          const guide = proposal?.guide ?? standaloneGuide
+          const guide =
+            proposal?.guide ?? (message.role === 'assistant' ? extractAIVideoGuide(message.content) : null)
           const hasStructuredPayload = Boolean(proposal || guide)
           const visibleText = message.role === 'assistant' ? getVisibleAssistantText(message.content, hasStructuredPayload) : message.content
           const isLatestAssistant = message.role === 'assistant' && messageIndex === messages.length - 1
