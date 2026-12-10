@@ -107,7 +107,8 @@ function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, mode
     if (/eleven_multilingual_v2|eleven_flash/.test(id)) score += 60
     else if (/tts|speech|voice/.test(id)) score += 40
   } else if (task === 'audio') {
-    if (/text_to_sound_v3|text_to_sound_v2/.test(id)) score += 60
+    if (/text_to_sound_v3|text_to_sound_v2|lyria-3/.test(id)) score += 65
+    else if (/lyria-002|lyria/.test(id)) score += 55
     else if (/sound|music|audio/.test(id)) score += 35
   } else if (task === 'image') {
     if (/gemini-3\.1-flash-image(?!-lite)/.test(id)) score += 75 // Nano Banana 2 (default)
@@ -136,10 +137,17 @@ const CURATED_GEMINI_VIDEO_FALLBACK: AIModel[] = [
   { id: 'veo-2.0-generate-001', name: 'Google Veo 2.0 (legacy)', capabilities: ['video'], verified: false },
 ]
 
+// Google Lyria music generation models (often omitted from GET /v1beta/models).
+const CURATED_GEMINI_AUDIO_FALLBACK: AIModel[] = [
+  { id: 'lyria-3-clip-preview', name: 'Google Lyria 3 (Música)', capabilities: ['audio'], verified: false },
+  { id: 'lyria-002', name: 'Google Lyria 2 (Música)', capabilities: ['audio'], verified: false },
+]
+
 function mergeCuratedGeminiModels(models: AIModel[]): AIModel[] {
   const hasImage = models.some((m) => m.capabilities.includes('image'))
   const hasVideo = models.some((m) => m.capabilities.includes('video'))
-  if (hasImage && hasVideo) return models
+  const hasAudio = models.some((m) => m.capabilities.includes('audio'))
+  if (hasImage && hasVideo && hasAudio) return models
   const seen = new Set(models.map((m) => m.id))
   const extras: AIModel[] = []
   if (!hasImage) {
@@ -147,6 +155,9 @@ function mergeCuratedGeminiModels(models: AIModel[]): AIModel[] {
   }
   if (!hasVideo) {
     extras.push(...CURATED_GEMINI_VIDEO_FALLBACK.filter((c) => !seen.has(c.id)))
+  }
+  if (!hasAudio) {
+    extras.push(...CURATED_GEMINI_AUDIO_FALLBACK.filter((c) => !seen.has(c.id)))
   }
   return [...models, ...extras]
 }
@@ -445,6 +456,8 @@ export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind
           capabilities = ['voice']
         } else if (lower.includes('veo') || supports.some((m) => /predictLongRunning/i.test(m))) {
           capabilities = ['video']
+        } else if (lower.includes('lyria')) {
+          capabilities = ['audio']
         } else if (lower.includes('embedding') || lower.startsWith('aqa') || lower.includes('moderation')) {
           capabilities = []
         } else if (supports.some((m) => /generateContent/i.test(m))) {
@@ -455,9 +468,11 @@ export async function discoverModels(profile: Pick<ProviderProfile, 'id' | 'kind
       .filter((m) => m.id && m.capabilities.length > 0)
     const hasImage = discovered.some((m) => m.capabilities.includes('image'))
     const hasVideo = discovered.some((m) => m.capabilities.includes('video'))
+    const hasAudio = discovered.some((m) => m.capabilities.includes('audio'))
     const fallbackExtras = [
       ...(hasImage ? [] : CURATED_GEMINI_IMAGE_FALLBACK),
       ...(hasVideo ? [] : CURATED_GEMINI_VIDEO_FALLBACK),
+      ...(hasAudio ? [] : CURATED_GEMINI_AUDIO_FALLBACK),
     ].map((c) => ({
       id: c.id,
       displayName: c.name,

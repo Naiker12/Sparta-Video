@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from 'react'
 import { Square } from 'lucide-react'
+import { Badge } from '../../../../shared/ui/badge'
 import {
   ChainOfThought,
   ChainOfThoughtContent,
@@ -25,10 +26,15 @@ function getPhaseLabel(phase: ChatPhase): string {
 
 export interface ReasoningPartProps {
   part: ReasoningPartData
+  activeModelLabel?: string
   onStop?: () => void
 }
 
-export const ReasoningPart = memo(function ReasoningPart({ part, onStop }: ReasoningPartProps) {
+export const ReasoningPart = memo(function ReasoningPart({
+  part,
+  activeModelLabel,
+  onStop,
+}: ReasoningPartProps) {
   const isStreaming = Boolean(part.isStreaming)
   const [open, setOpen] = useState(isStreaming)
   const [liveElapsed, setLiveElapsed] = useState(0)
@@ -64,7 +70,17 @@ export const ReasoningPart = memo(function ReasoningPart({ part, onStop }: Reaso
             onClick={() => setOpen((prev) => !prev)}
             className={isStreaming ? 'flex-1' : 'flex-1 py-1.5'}
           >
-            {title}
+            <span className="inline-flex items-center gap-1.5">
+              <span>{title}</span>
+              {isStreaming && activeModelLabel && (
+                <Badge
+                  variant="outline"
+                  className="border-primary/35 bg-primary/10 px-1.5 py-0 font-mono text-[9px] text-primary"
+                >
+                  {activeModelLabel}
+                </Badge>
+              )}
+            </span>
           </ChainOfThoughtHeader>
           {isStreaming && onStop && (
             <button

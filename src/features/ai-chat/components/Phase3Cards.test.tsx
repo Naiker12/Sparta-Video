@@ -6,6 +6,8 @@ import { ConfirmationPart } from './parts/ConfirmationPart'
 import { ExportCard, QueuePart } from './parts/QueuePart'
 import { getActiveChatAudioId, playChatAudio, stopChatAudio } from '../services/audio-player'
 import { formatCacheBytes } from '../services/media-cache'
+import { SearchableSelect } from '../../../shared/ui/searchable-select'
+import { Subagent } from '../../../shared/ui/ai-elements'
 
 describe('Phase 3 AI Chat cards & services', () => {
   afterEach(() => {
@@ -150,5 +152,48 @@ describe('Phase 3 AI Chat cards & services', () => {
     expect(formatCacheBytes(0)).toBe('0 B')
     expect(formatCacheBytes(1536)).toBe('1.5 KB')
     expect(formatCacheBytes(5 * 1024 * 1024)).toBe('5.0 MB')
+  })
+
+  it('filters SearchableSelect options by model ID sublabel and selects cleanly', () => {
+    const onChange = vi.fn()
+    const options = [
+      { value: 'a', label: 'Nano Banana 2', sublabel: 'gemini-3.1-flash-image', badge: 'Recomendado' },
+      { value: 'b', label: 'Nano Banana 2', sublabel: 'gemini-3.1-flash-image-preview', badge: 'Preview' },
+      { value: 'c', label: 'Nano Banana Pro', sublabel: 'gemini-3-pro-image' },
+      { value: 'd', label: 'Imagen 4', sublabel: 'imagen-4.0-generate-001' },
+      { value: 'e', label: 'Veo 3.1', sublabel: 'veo-3.1-generate-preview' },
+      { value: 'f', label: 'Lyria 3', sublabel: 'lyria-3-clip-preview' },
+    ]
+
+    render(<SearchableSelect value="a" onValueChange={onChange} options={options} ariaLabel="Selector de modelo" />)
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Selector de modelo' }))
+    const searchInput = screen.getByPlaceholderText(/Buscar modelo|Search model/i)
+    fireEvent.change(searchInput, { target: { value: 'lyria-3' } })
+
+    expect(screen.getByText('Lyria 3')).toBeInTheDocument()
+    expect(screen.queryByText('Imagen 4')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('option', { name: /Lyria 3/i }))
+    expect(onChange).toHaveBeenCalledWith('f')
+  })
+
+  it('renders shadcn/ui Subagent Trace with active model badges and step statuses', () => {
+    render(
+      <Subagent
+        name="Orquestador de producción"
+        model="Gemini 3.8 Flash"
+        task="Guion → Imágenes → Voz → Timeline"
+        status="running"
+        steps={[
+          { id: '1', label: 'Director', model: 'Gemini 3.8 Flash', status: 'complete' },
+          { id: '2', label: 'Visual', model: 'Nano Banana 2', status: 'running' },
+        ]}
+      />,
+    )
+
+    expect(screen.getByText('Orquestador de producción')).toBeInTheDocument()
+    expect(screen.getAllByText('Gemini 3.8 Flash').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Nano Banana 2')).toBeInTheDocument()
   })
 })

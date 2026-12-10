@@ -817,7 +817,11 @@ pub fn gemini_capabilities(id: &str, methods: &[&str]) -> Vec<String> {
     if id.contains("veo") || has("predictLongRunning") {
         return vec!["video".to_string()];
     }
-    // 5) Embeddings, AQA, moderation: not usable for any app task
+    // 5) Lyria music generation (Gemini API audio/music)
+    if id.contains("lyria") {
+        return vec!["audio".to_string()];
+    }
+    // 6) Embeddings, AQA, moderation: not usable for any app task
     if id.contains("embedding") || id.starts_with("aqa") || id.contains("moderation") {
         return vec![];
     }
@@ -940,6 +944,14 @@ mod tests {
         assert_eq!(
             gemini_capabilities("veo-3.0-generate-001", &["predictLongRunning"]),
             vec!["video"]
+        );
+        assert_eq!(
+            gemini_capabilities("lyria-3-clip-preview", &["generateContent"]),
+            vec!["audio"]
+        );
+        assert_eq!(
+            gemini_capabilities("lyria-002", &["predict"]),
+            vec!["audio"]
         );
         assert!(gemini_capabilities("gemini-embedding-001", &["embedContent"]).is_empty());
         assert!(gemini_capabilities("aqa", &["generateAnswer"]).is_empty());

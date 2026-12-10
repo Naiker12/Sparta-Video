@@ -53,6 +53,7 @@ describe('ai-provider-registry', () => {
             { id: 'gemini-3.1-flash-image', name: 'Nano Banana 2', capabilities: ['image'] },
             { id: 'gemini-3-pro-image', name: 'Nano Banana Pro', capabilities: ['image'] },
             { id: 'veo-3.1-generate-preview', name: 'Google Veo 3.1', capabilities: ['video'] },
+            { id: 'lyria-3-clip-preview', name: 'Google Lyria 3', capabilities: ['audio'] },
           ],
         },
       ],
@@ -63,7 +64,8 @@ describe('ai-provider-registry', () => {
     expect(sanitized.assignments.image).toBe('p-gem::gemini-3.1-flash-image')
     expect(sanitized.assignments.text).toBe('p-gem::gemini-2.5-flash')
     expect(sanitized.assignments.video).toBe('p-gem::veo-3.1-generate-preview')
-    // No unverified fallback injected when real image and video models are already present
+    expect(sanitized.assignments.audio).toBe('p-gem::lyria-3-clip-preview')
+    // No unverified fallback injected when real image, video, and audio models are already present
     expect(sanitized.profiles[0].models.some((m) => m.verified === false)).toBe(false)
   })
 
@@ -85,12 +87,16 @@ describe('ai-provider-registry', () => {
     const sanitized = sanitizeAndAutoAssignRegistry(input)
     const imageModels = sanitized.profiles[0].models.filter((m) => m.capabilities.includes('image'))
     const videoModels = sanitized.profiles[0].models.filter((m) => m.capabilities.includes('video'))
+    const audioModels = sanitized.profiles[0].models.filter((m) => m.capabilities.includes('audio'))
     expect(imageModels.length).toBeGreaterThanOrEqual(3)
     expect(imageModels.every((m) => m.verified === false)).toBe(true)
     expect(videoModels.length).toBeGreaterThanOrEqual(3)
     expect(videoModels.every((m) => m.verified === false)).toBe(true)
+    expect(audioModels.length).toBeGreaterThanOrEqual(2)
+    expect(audioModels.every((m) => m.verified === false)).toBe(true)
     expect(sanitized.assignments.image).toBe('p-gem-text::gemini-3.1-flash-image')
     expect(sanitized.assignments.video).toBe('p-gem-text::veo-3.1-generate-preview')
+    expect(sanitized.assignments.audio).toBe('p-gem-text::lyria-3-clip-preview')
   })
 
   it('preserves pinned assignments without overwriting them', () => {

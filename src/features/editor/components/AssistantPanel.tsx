@@ -36,6 +36,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
+  Subagent,
   Suggestion,
   Suggestions,
 } from '../../../shared/ui/ai-elements'
@@ -1199,9 +1200,60 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               <IconNleAssistant size={12} />
             </MessageAvatar>
             <MessageContent from="assistant">
+              {activeRun.runId.startsWith('prod-') && (() => {
+                const resolveModelName = (taskKey: string | undefined) => {
+                  if (!taskKey) return t('Sin asignar', 'Unassigned')
+                  const idx = taskKey.indexOf('::')
+                  if (idx < 0) return taskKey
+                  const pId = taskKey.slice(0, idx)
+                  const mId = taskKey.slice(idx + 2)
+                  return registry.profiles.find((p) => p.id === pId)?.models.find((m) => m.id === mId)?.name ?? mId
+                }
+                const hasImages = streamingMessage.parts.some((p) => p.type === 'image_batch')
+                const allImagesReady = streamingMessage.parts.some(
+                  (p) => p.type === 'image_batch' && p.items.length > 0 && p.items.every((i) => i.status === 'ready'),
+                )
+                const hasAudio = streamingMessage.parts.some((p) => p.type === 'audio')
+                const hasDiff = streamingMessage.parts.some((p) => p.type === 'timeline_diff')
+                return (
+                  <Subagent
+                    className="mb-2"
+                    name={t('Orquestador de producción', 'Production orchestrator')}
+                    model={selected?.model.name}
+                    task={t('Ejecutando subagentes: guion → imágenes → voz → montaje en timeline', 'Running subagents: script → images → voice → timeline edit')}
+                    status="running"
+                    steps={[
+                      {
+                        id: 'director',
+                        label: t('Director · Escaleta aprobada', 'Director · Approved script'),
+                        model: selected?.model.name,
+                        status: 'complete',
+                      },
+                      {
+                        id: 'visual',
+                        label: t('Visual · Generando escenas', 'Visual · Generating scenes'),
+                        model: resolveModelName(registry.assignments.image),
+                        status: allImagesReady ? 'complete' : hasImages ? 'running' : 'running',
+                      },
+                      {
+                        id: 'voice',
+                        label: t('Voz · Locución TTS', 'Voice · TTS narration'),
+                        model: resolveModelName(registry.assignments.voice),
+                        status: hasAudio ? 'complete' : allImagesReady ? 'running' : 'pending',
+                      },
+                      {
+                        id: 'editor',
+                        label: t('Montador · Timeline y subtítulos', 'Editor · Timeline & captions'),
+                        status: hasDiff ? 'complete' : hasAudio ? 'running' : 'pending',
+                      },
+                    ]}
+                  />
+                )
+              })()}
               <MessageView
                 message={streamingMessage}
                 context={{
+                  activeModelLabel: selected?.model.name,
                   onStop: stopCurrentRequest,
                 }}
               />
@@ -1356,6 +1408,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               options={options.map(({ key, profile, model }) => ({
                 value: key,
                 label: model.name,
+                sublabel: model.id,
                 icon: <ProviderLogo kind={profile.kind} size={13} />,
               }))}
               placeholder={t('Modelo', 'Model')}

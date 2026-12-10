@@ -27,6 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../
 import { Input } from '../../../shared/ui/input'
 import { ProviderLogo } from '../../../shared/ui/provider-logos'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select'
+import { SearchableSelect } from '../../../shared/ui/searchable-select'
 import { Spinner } from '../../../shared/ui/spinner'
 import { toast } from '../../../shared/ui/toast-service'
 import { invoke, isTauri } from '@tauri-apps/api/core'
@@ -110,7 +111,7 @@ const multimodalCatalog: {
   tags: AITask[]
   local?: boolean
 }[] = [
-  { kind: 'gemini', title: 'Google (Gemini)', subtitle: ['Texto, Nano Banana, voz y Veo', 'Text, Nano Banana, voice & Veo'], tags: ['text', 'image', 'voice', 'video'] },
+  { kind: 'gemini', title: 'Google (Gemini)', subtitle: ['Texto, Nano Banana, voz, música y Veo', 'Text, Nano Banana, voice, music & Veo'], tags: ['text', 'image', 'voice', 'audio', 'video'] },
   { kind: 'fal', title: 'Fal.ai (Kling · Wan · Luma)', subtitle: ['Video e imágenes en nube', 'Cloud video & image'], tags: ['video', 'image'] },
   { kind: 'runway', title: 'Runway Gen-4', subtitle: ['Video cinematográfico', 'Cinematic video'], tags: ['video'] },
   { kind: 'video_local', title: 'Video Local (Wan / LTX)', subtitle: ['ComfyUI o servidor local', 'ComfyUI or local server'], tags: ['video'], local: true },
@@ -217,10 +218,26 @@ export function AIProviderSettings() {
     return () => { active = false }
   }, [])
 
-  const modelOptions = useMemo(() => registry.profiles.flatMap((profile) => profile.models.map((model) => ({
-    value: modelKey(profile.id, model.id),
-    label: `${profile.name} · ${model.name}`,
-  }))), [registry.profiles])
+  const modelOptions = useMemo(() => registry.profiles.flatMap((profile) => profile.models.map((model) => {
+    const badgeKind = getModelBadge(model)
+    const badgeLabel =
+      badgeKind === 'recommended'
+        ? t('Recomendado', 'Recommended')
+        : badgeKind === 'unverified'
+          ? t('Sin verificar', 'Unverified')
+          : badgeKind === 'legacy'
+            ? 'Legacy'
+            : badgeKind === 'preview'
+              ? 'Preview'
+              : undefined
+    return {
+      value: modelKey(profile.id, model.id),
+      label: `${profile.name} · ${model.name}`,
+      sublabel: model.id,
+      badge: badgeLabel,
+      icon: <ProviderLogo kind={profile.kind} size={13} />,
+    }
+  })), [registry.profiles])
 
   const commit = (next: ProviderRegistry) => {
     try {
@@ -841,22 +858,17 @@ export function AIProviderSettings() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Select
+                    <SearchableSelect
                       value={value || UNASSIGNED_VALUE}
                       onValueChange={(next) => updateTask(task, next)}
-                    >
-                      <SelectTrigger aria-label={t(...taskNames[task])} className="h-8 flex-1 min-w-0 rounded-lg text-xs">
-                        <SelectValue placeholder={t('Sin asignar', 'Unassigned')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={UNASSIGNED_VALUE}>{t('Sin asignar', 'Unassigned')}</SelectItem>
-                        {options.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      ariaLabel={t(...taskNames[task])}
+                      placeholder={t('Sin asignar', 'Unassigned')}
+                      className="flex-1 min-w-0"
+                      options={[
+                        { value: UNASSIGNED_VALUE, label: t('Sin asignar', 'Unassigned') },
+                        ...options,
+                      ]}
+                    />
 
                     {options.length === 0 && (
                       <Button
@@ -878,25 +890,17 @@ export function AIProviderSettings() {
                     <span className="pl-8 text-[10px] text-muted-foreground">
                       {t('Respaldo automático', 'Fallback model')}
                     </span>
-                    <Select
+                    <SearchableSelect
                       value={fallbackValue || UNASSIGNED_VALUE}
                       onValueChange={(next) => updateFallbackTask(task, next)}
-                    >
-                      <SelectTrigger
-                        aria-label={`${t('Respaldo', 'Fallback')} ${t(...taskNames[task])}`}
-                        className="h-7 rounded-lg text-[11px] text-muted-foreground"
-                      >
-                        <SelectValue placeholder={t('Sin respaldo', 'No fallback')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={UNASSIGNED_VALUE}>{t('Sin respaldo', 'No fallback')}</SelectItem>
-                        {fallbackOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      ariaLabel={`${t('Respaldo', 'Fallback')} ${t(...taskNames[task])}`}
+                      placeholder={t('Sin respaldo', 'No fallback')}
+                      triggerClassName="h-7 text-[11px] text-muted-foreground"
+                      options={[
+                        { value: UNASSIGNED_VALUE, label: t('Sin respaldo', 'No fallback') },
+                        ...fallbackOptions,
+                      ]}
+                    />
                   </div>
                 )}
               </div>

@@ -16,6 +16,7 @@ import { ScenePlanCard } from './components/parts/ArtifactFallbackParts'
 export interface PartRenderContext {
   hasStructuredPayload?: boolean
   handledToolNames?: ReadonlySet<string>
+  activeModelLabel?: string
   onStop?: () => void
   onRetry?: () => void
   onUpdateScriptScene?: (scriptId: string, sceneId: string, patch: Partial<SceneSummary>) => void
@@ -51,7 +52,11 @@ function ReasoningPartAdapter({
   part: Extract<MessagePart, { type: 'reasoning' }>
   context?: PartRenderContext
 }) {
-  return createElement(ReasoningPart, { part, onStop: context?.onStop })
+  return createElement(ReasoningPart, {
+    part,
+    activeModelLabel: context?.activeModelLabel,
+    onStop: context?.onStop,
+  })
 }
 
 function ToolPartAdapter({
