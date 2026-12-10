@@ -92,11 +92,13 @@ function scoreModelForTask(task: ModelCapability, profile: ProviderProfile, mode
   let score = 10
   if (model.verified === false) score -= 5
   if (task === 'text') {
-    if (/gemini-3|gemini-2\.5-pro|gemini-2\.5-flash|claude-sonnet-4|claude-opus-4|gpt-5|gpt-4\.1|gpt-4o/.test(id)) score += 65
+    if (/gemini-2\.5-flash(?!-lite|-image|-tts)/.test(id)) score += 72
+    else if (/gemini-2\.5-flash-lite/.test(id)) score += 68
+    else if (/gemini-3|gemini-2\.5-pro|claude-sonnet-4|claude-opus-4|gpt-5|gpt-4\.1|gpt-4o/.test(id)) score += 64
     else if (/gemini-2\.0|gemini-1\.5|claude|gpt-4|deepseek|qwen|llama-3\.3|gpt-oss/.test(id)) score += 45
     else if (/gemma/.test(id)) score += 20
     if (profile.kind === 'gemini' || profile.kind === 'openai' || profile.kind === 'anthropic') score += 15
-    if (/preview|exp/.test(id)) score -= 2
+    if (/preview|exp/.test(id)) score -= 4
   } else if (task === 'video') {
     if (/veo-3\.1/.test(id)) score += 75
     else if (/veo-3|veo-3\.0/.test(id)) score += 68
@@ -264,6 +266,75 @@ export function summarizeDiscoveredModels(models: AIModel[]): string {
   }
   const parts = AI_TASKS.filter((task) => counts[task] > 0).map((task) => `${counts[task]} ${labels[task]}`)
   return parts.length > 0 ? `${models.length} modelos (${parts.join(' · ')})` : `${models.length} modelos`
+}
+
+/**
+ * Returns true when an error message indicates rate limit, quota exhaustion,
+ * or model unavailability where automatically trying a fallback model can succeed.
+ */
+export function isQuotaOrModelUnavailableError(reason: unknown): boolean {
+  const msg = (reason instanceof Error ? reason.message : String(reason ?? '')).toLowerCase()
+  return /429|quota|cuota|rate[\s-]?limit|límite de uso|limite de uso|too many requests|resource_exhausted|not found|404|no está disponible|unavailable|overloaded|503/.test(
+    msg,
+  )
+}
+
+/**
+ * Returns an ordered list of fallback `{ profile, model, key }` candidates for `task`,
+ * starting with the user's configured `fallbackAssignments[task]`, followed by the
+ * highest-scoring remaining compatible models (excluding `excludeKey`).
+ */
+export function resolveFallbackCandidates(
+  registry: ProviderRegistry,
+  task: AITask,
+  excludeKey: string,
+  maxCandidates = 3,
+): Array<{ key: string; profile: ProviderProfile; model: AIModel }> {
+  const out: Array<{ key: string; profile: ProviderProfile; model: AIModel }> = []
+  const seen = new Set<string>([excludeKey])
+
+  const pushByKey = (key: string | undefined) => {
+    if (!key || seen.has(key)) return
+    const idx = key.indexOf('::')
+    if (idx < 0) return
+    const pId = key.slice(0, idx)
+    const mId = key.slice(idx + 2)
+    const profile = registry.profiles.find((p) => p.id === pId)
+    const model = profile?.models.find((m) => m.id === mId && m.capabilities.includes(task))
+    if (profile && model) {
+      seen.add(key)
+      out.push({ key, profile, model })
+    }
+  }
+
+  // 1. User-configured secondary fallback always goes first
+  pushByKey(registry.fallbackAssignments?.[task])
+
+  // 2. Remaining compatible models ordered by score (preferring reliable GA models)
+  const scored: Array<{ key: string; profile: ProviderProfile; model: AIModel; score: number }> = []
+  for (const profile of registry.profiles) {
+    if (task === 'text' && !supportsTextChatKind(profile.kind)) continue
+    for (const model of profile.models) {
+      if (!model.capabilities.includes(task)) continue
+      const key = `${profile.id}::${model.id}`
+      if (seen.has(key)) continue
+      scored.push({
+        key,
+        profile,
+        model,
+        score: scoreModelForTask(task, profile, model),
+      })
+    }
+  }
+  scored.sort((a, b) => b.score - a.score)
+
+  for (const item of scored) {
+    if (out.length >= maxCandidates) break
+    seen.add(item.key)
+    out.push({ key: item.key, profile: item.profile, model: item.model })
+  }
+
+  return out
 }
 
 export function readProviderRegistry(): ProviderRegistry {

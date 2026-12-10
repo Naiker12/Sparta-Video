@@ -76,7 +76,13 @@ import {
 import { useEditorStore } from '../editor-store'
 import { usePlayheadStore } from '../playback/playhead-store'
 import { AI_PREFS_EVENT } from '../services/ai-preferences'
-import { readProviderRegistry, supportsTextChatKind, type ProviderRegistry } from '../services/ai-provider-registry'
+import {
+  isQuotaOrModelUnavailableError,
+  readProviderRegistry,
+  resolveFallbackCandidates,
+  supportsTextChatKind,
+  type ProviderRegistry,
+} from '../services/ai-provider-registry'
 import { cancelAIChat, type AnalysisDepth } from '../services/ai-chat'
 import {
   createEmptyThread,
@@ -494,78 +500,130 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
 
   const runChatRequest = async (history: ChatEntry[]) => {
     if (!selected) return
-    const runId = `run-${crypto.randomUUID()}`
-    const assistantMsgId = crypto.randomUUID()
     const controller = new AbortController()
-    activeRequestIdRef.current = runId
     abortControllerRef.current = controller
     const store = useAIChatStore.getState()
-    textStreamBuf.reset()
-    reasoningStreamBuf.reset()
-    store.startRun(runId, assistantMsgId)
+    const attempts = [
+      { key: selectedKeyValue, profile: selected.profile, model: selected.model },
+      ...resolveFallbackCandidates(registry, 'text', selectedKeyValue, 2),
+    ]
     setRequesting(true)
+    setError('')
+
+    let lastError: unknown = null
     try {
-      const answer = await startAgentRun({
-        runId,
-        profile: selected.profile,
-        modelId: selected.model.id,
-        messages: history.map(({ role, content }) => ({ role, content })),
-        projectContext: buildProjectContext(),
-        mode: mode === 'create' ? 'create' : 'edit',
-        depth,
-        signal: controller.signal,
-        onEvent: (event) => {
-          if (event.type === 'text_delta') {
-            reasoningStreamBuf.flushNow()
-            textStreamBuf.push(event.text)
-            return
-          }
-          if (event.type === 'reasoning_delta') {
-            textStreamBuf.flushNow()
-            reasoningStreamBuf.push(event.text)
-            return
-          }
+      for (let attemptIdx = 0; attemptIdx < attempts.length; attemptIdx += 1) {
+        if (controller.signal.aborted) break
+        const candidate = attempts[attemptIdx]
+        const hasMoreFallbacks = attemptIdx < attempts.length - 1
+        const runId = `run-${crypto.randomUUID()}`
+        const assistantMsgId = crypto.randomUUID()
+        activeRequestIdRef.current = runId
+        textStreamBuf.reset()
+        reasoningStreamBuf.reset()
+        store.startRun(runId, assistantMsgId)
+
+        try {
+          const answer = await startAgentRun({
+            runId,
+            profile: candidate.profile,
+            modelId: candidate.model.id,
+            messages: history.map(({ role, content }) => ({ role, content })),
+            projectContext: buildProjectContext(),
+            mode: mode === 'create' ? 'create' : 'edit',
+            depth,
+            signal: controller.signal,
+            onEvent: (event) => {
+              if (event.type === 'run_failed' && hasMoreFallbacks && isQuotaOrModelUnavailableError(event.error)) {
+                // Suppress transient quota error card; we will retry silently with fallback model
+                return
+              }
+              if (event.type === 'text_delta') {
+                reasoningStreamBuf.flushNow()
+                textStreamBuf.push(event.text)
+                return
+              }
+              if (event.type === 'reasoning_delta') {
+                textStreamBuf.flushNow()
+                reasoningStreamBuf.push(event.text)
+                return
+              }
+              reasoningStreamBuf.flushNow()
+              textStreamBuf.flushNow()
+              useAIChatStore.getState().dispatchAgentEvent(event)
+            },
+          })
           reasoningStreamBuf.flushNow()
           textStreamBuf.flushNow()
-          useAIChatStore.getState().dispatchAgentEvent(event)
-        },
-      })
-      reasoningStreamBuf.flushNow()
-      textStreamBuf.flushNow()
-      const finishedModel = useAIChatStore.getState().messagesById[assistantMsgId]
-      const elapsedSeconds = finishedModel?.elapsedSeconds
-      const baseAssistant: ChatEntry = finishedModel
-        ? {
-            ...messageToChatEntry({ ...finishedModel, streaming: false }),
-            content: messageToChatEntry(finishedModel).content || answer,
+
+          if (attemptIdx > 0) {
+            selectModel(candidate.key)
+            toast.info(t(`Respondido con respaldo: ${candidate.model.name}`, `Answered with fallback: ${candidate.model.name}`))
           }
-        : {
-            id: assistantMsgId,
-            role: 'assistant',
-            content: answer,
-            parts: [{ id: `${assistantMsgId}:text`, type: 'text', text: answer }],
-            ...(elapsedSeconds !== undefined ? { elapsedSeconds } : {}),
+
+          const finishedModel = useAIChatStore.getState().messagesById[assistantMsgId]
+          const elapsedSeconds = finishedModel?.elapsedSeconds
+          const baseAssistant: ChatEntry = finishedModel
+            ? {
+                ...messageToChatEntry({ ...finishedModel, streaming: false }),
+                content: messageToChatEntry(finishedModel).content || answer,
+              }
+            : {
+                id: assistantMsgId,
+                role: 'assistant',
+                content: answer,
+                parts: [{ id: `${assistantMsgId}:text`, type: 'text', text: answer }],
+                ...(elapsedSeconds !== undefined ? { elapsedSeconds } : {}),
+              }
+          const detectedProposal =
+            parseToolCallProposal(baseAssistant.toolCalls) ?? extractAIProposal(baseAssistant.content)
+          const detectedGuide = detectedProposal?.guide ?? extractAIVideoGuide(baseAssistant.content)
+          const existingParts = baseAssistant.parts ?? []
+          const assistantMessage: ChatEntry =
+            detectedGuide &&
+            (detectedGuide.scenes?.length ?? 0) > 0 &&
+            !existingParts.some((p) => p.type === 'script')
+              ? {
+                  ...baseAssistant,
+                  parts: [...existingParts, guideToScriptPart(detectedGuide)],
+                }
+              : baseAssistant
+          persist([...history, assistantMessage])
+          lastError = null
+          break
+        } catch (reason) {
+          reasoningStreamBuf.flushNow()
+          textStreamBuf.flushNow()
+          useAIChatStore.getState().finishActiveRun()
+          const isCancelled = controller.signal.aborted || (reason instanceof Error && /cancel|abort/i.test(reason.message))
+          if (isCancelled) {
+            lastError = null
+            break
           }
-      const detectedProposal =
-        parseToolCallProposal(baseAssistant.toolCalls) ?? extractAIProposal(baseAssistant.content)
-      const detectedGuide = detectedProposal?.guide ?? extractAIVideoGuide(baseAssistant.content)
-      const existingParts = baseAssistant.parts ?? []
-      const assistantMessage: ChatEntry =
-        detectedGuide &&
-        (detectedGuide.scenes?.length ?? 0) > 0 &&
-        !existingParts.some((p) => p.type === 'script')
-          ? {
-              ...baseAssistant,
-              parts: [...existingParts, guideToScriptPart(detectedGuide)],
-            }
-          : baseAssistant
-      persist([...history, assistantMessage])
-    } catch (reason) {
-      reasoningStreamBuf.flushNow()
-      textStreamBuf.flushNow()
-      const isCancelled = controller.signal.aborted || (reason instanceof Error && /cancel|abort/i.test(reason.message))
-      if (!isCancelled) {
-        setError(reason instanceof Error ? reason.message : String(reason))
+          lastError = reason
+          if (hasMoreFallbacks && isQuotaOrModelUnavailableError(reason)) {
+            const nextCandidate = attempts[attemptIdx + 1]
+            toast.info(
+              t(
+                `Cuota limitada en ${candidate.model.name} · Cambiando a ${nextCandidate.model.name}…`,
+                `Quota limit on ${candidate.model.name} · Switching to ${nextCandidate.model.name}…`,
+              ),
+            )
+            continue
+          }
+          break
+        }
+      }
+
+      if (lastError) {
+        const rawMsg = lastError instanceof Error ? lastError.message : String(lastError)
+        const cleanMsg = isQuotaOrModelUnavailableError(lastError)
+          ? t(
+              'Se alcanzó el límite de cuota en los modelos probados. Selecciona otro modelo en el selector o revisa tu cuota en el proveedor.',
+              'Quota limit reached across the tried models. Pick another model in the selector or check your provider quota.',
+            )
+          : rawMsg
+        setError(cleanMsg)
       }
     } finally {
       activeRequestIdRef.current = null

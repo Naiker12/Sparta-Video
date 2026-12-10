@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   PROVIDER_REGISTRY_KEY,
   getModelBadge,
+  isQuotaOrModelUnavailableError,
   readProviderRegistry,
+  resolveFallbackCandidates,
   sanitizeAndAutoAssignRegistry,
   summarizeDiscoveredModels,
   type ProviderRegistry,
@@ -167,5 +169,33 @@ describe('ai-provider-registry', () => {
       { id: 'm3', name: 'M3', capabilities: ['video'] },
     ])
     expect(summary).toBe('3 modelos (1 texto · 1 imagen · 1 video)')
+  })
+
+  it('detects quota/429 errors and orders fallback candidates with user fallback first', () => {
+    expect(isQuotaOrModelUnavailableError(new Error('You exceeded your current quota (429)'))).toBe(true)
+    expect(isQuotaOrModelUnavailableError('Límite de uso alcanzado o cuota agotada.')).toBe(true)
+    expect(isQuotaOrModelUnavailableError('Invalid JSON syntax')).toBe(false)
+
+    const registry: ProviderRegistry = {
+      profiles: [
+        {
+          id: 'p-gem',
+          kind: 'gemini',
+          name: 'Google Gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          status: 'connected',
+          models: [
+            { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', capabilities: ['text'] },
+            { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', capabilities: ['text'] },
+            { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite', capabilities: ['text'] },
+          ],
+        },
+      ],
+      assignments: { text: 'p-gem::gemini-3.8-flash' },
+      fallbackAssignments: { text: 'p-gem::gemini-2.5-flash-lite' },
+    }
+
+    const candidates = resolveFallbackCandidates(registry, 'text', 'p-gem::gemini-3.8-flash', 2)
+    expect(candidates.map((c) => c.model.id)).toEqual(['gemini-2.5-flash-lite', 'gemini-2.5-flash'])
   })
 })

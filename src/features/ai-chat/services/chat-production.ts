@@ -3,7 +3,13 @@ import { useEditorStore } from '../../editor/editor-store'
 import type { MediaItem } from '../../editor/model'
 import type { AIVideoGuide } from '../../editor/services/ai-operations'
 import { applyAIOperations } from '../../editor/services/ai-operations'
-import { readProviderRegistry, type AITask, type ProviderRegistry } from '../../editor/services/ai-provider-registry'
+import {
+  isQuotaOrModelUnavailableError,
+  readProviderRegistry,
+  resolveFallbackCandidates,
+  type AITask,
+  type ProviderRegistry,
+} from '../../editor/services/ai-provider-registry'
 import { generateElevenLabsAudio, generateGeminiTTS } from '../../editor/services/audio-generation'
 import { generateAIImage, type ImageAspectRatio } from '../../editor/services/image-generation'
 import { storeMediaFile } from '../../editor/services/media-storage'
@@ -76,95 +82,115 @@ export async function generateSceneImageAsset(input: {
   signal?: AbortSignal
 }): Promise<{ item: ImageItemRef; mediaItem: MediaItem }> {
   const registry = readProviderRegistry()
-  const assignment = resolveAssigned(registry, 'image')
-  if (!assignment) {
+  const primary = resolveAssigned(registry, 'image')
+  if (!primary) {
     throw new Error('Asigna un modelo de imagen en Preferencias → IA y Proveedores.')
   }
+
+  const primaryKey = `${primary.profile.id}::${primary.model.id}`
+  const candidates = [
+    primary,
+    ...resolveFallbackCandidates(registry, 'image', primaryKey, 1).map(({ profile, model }) => ({ profile, model })),
+  ]
 
   const aspectRatio = detectAspectRatio()
   const prompt = input.objective
     ? `${input.scene.visual_prompt}. Style: ${input.objective}. Crisp framing, cohesive series look.`
     : input.scene.visual_prompt
 
-  if (isTauri()) {
-    const disk = await invoke<DiskImageAssetResult>('generate_ai_image_asset', {
-      request: {
-        profileId: assignment.profile.id,
-        kind: assignment.profile.kind,
-        baseUrl: assignment.profile.baseUrl,
+  let lastError: unknown = null
+  for (let i = 0; i < candidates.length; i += 1) {
+    const assignment = candidates[i]
+    try {
+      if (isTauri()) {
+        const disk = await invoke<DiskImageAssetResult>('generate_ai_image_asset', {
+          request: {
+            profileId: assignment.profile.id,
+            kind: assignment.profile.kind,
+            baseUrl: assignment.profile.baseUrl,
+            modelId: assignment.model.id,
+            prompt,
+            aspectRatio,
+          },
+          sceneId: input.scene.scene_id,
+        })
+
+        const sizeKb = Math.max(1, Math.round(disk.sizeBytes / 1000))
+        const mediaItem: MediaItem = {
+          id: disk.assetId,
+          title: `${input.scene.title} (IA)`,
+          detail: `IMAGE · ${sizeKb} KB`,
+          thumb: 'linear-gradient(135deg,#0ea5e9,#1e293b)',
+          type: 'image',
+          durationSeconds: Math.max(1, input.scene.duration_ms / 1000),
+          status: 'ready',
+          width: disk.width,
+          height: disk.height,
+          sourcePath: disk.fullPath,
+        }
+        return {
+          item: {
+            sceneId: input.scene.scene_id,
+            label: input.scene.title,
+            status: 'ready',
+            assetId: disk.assetId,
+            thumbPath: disk.thumbPath,
+            fullPath: disk.fullPath,
+            w: disk.width,
+            h: disk.height,
+          },
+          mediaItem,
+        }
+      }
+
+      const res = await generateAIImage({
+        profile: assignment.profile,
         modelId: assignment.model.id,
         prompt,
         aspectRatio,
-      },
-      sceneId: input.scene.scene_id,
-    })
+        signal: input.signal,
+      })
+      const assetId = `local-ai-img-${crypto.randomUUID()}`
+      const file = new File([res.blob], `${input.scene.scene_id}.${res.extension}`, { type: res.mimeType })
+      await storeMediaFile(assetId, file)
+      const objectUrl = URL.createObjectURL(res.blob)
+      const sizeKb = Math.max(1, Math.round(res.blob.size / 1000))
+      const [w, h] = aspectRatio === '9:16' ? [1080, 1920] : aspectRatio === '1:1' ? [1080, 1080] : [1920, 1080]
 
-    const sizeKb = Math.max(1, Math.round(disk.sizeBytes / 1000))
-    const mediaItem: MediaItem = {
-      id: disk.assetId,
-      title: `${input.scene.title} (IA)`,
-      detail: `IMAGE · ${sizeKb} KB`,
-      thumb: 'linear-gradient(135deg,#0ea5e9,#1e293b)',
-      type: 'image',
-      durationSeconds: Math.max(1, input.scene.duration_ms / 1000),
-      status: 'ready',
-      width: disk.width,
-      height: disk.height,
-      sourcePath: disk.fullPath,
-    }
-    return {
-      item: {
-        sceneId: input.scene.scene_id,
-        label: input.scene.title,
+      const mediaItem: MediaItem = {
+        id: assetId,
+        title: `${input.scene.title} (IA)`,
+        detail: `IMAGE · ${sizeKb} KB`,
+        thumb: 'linear-gradient(135deg,#0ea5e9,#1e293b)',
+        type: 'image',
+        durationSeconds: Math.max(1, input.scene.duration_ms / 1000),
         status: 'ready',
-        assetId: disk.assetId,
-        thumbPath: disk.thumbPath,
-        fullPath: disk.fullPath,
-        w: disk.width,
-        h: disk.height,
-      },
-      mediaItem,
+        width: w,
+        height: h,
+      }
+      return {
+        item: {
+          sceneId: input.scene.scene_id,
+          label: input.scene.title,
+          status: 'ready',
+          assetId,
+          thumbPath: objectUrl,
+          fullPath: objectUrl,
+          w,
+          h,
+        },
+        mediaItem,
+      }
+    } catch (reason) {
+      lastError = reason
+      if (i < candidates.length - 1 && isQuotaOrModelUnavailableError(reason)) {
+        continue
+      }
+      throw reason
     }
   }
 
-  const res = await generateAIImage({
-    profile: assignment.profile,
-    modelId: assignment.model.id,
-    prompt,
-    aspectRatio,
-    signal: input.signal,
-  })
-  const assetId = `local-ai-img-${crypto.randomUUID()}`
-  const file = new File([res.blob], `${input.scene.scene_id}.${res.extension}`, { type: res.mimeType })
-  await storeMediaFile(assetId, file)
-  const objectUrl = URL.createObjectURL(res.blob)
-  const sizeKb = Math.max(1, Math.round(res.blob.size / 1000))
-  const [w, h] = aspectRatio === '9:16' ? [1080, 1920] : aspectRatio === '1:1' ? [1080, 1080] : [1920, 1080]
-
-  const mediaItem: MediaItem = {
-    id: assetId,
-    title: `${input.scene.title} (IA)`,
-    detail: `IMAGE · ${sizeKb} KB`,
-    thumb: 'linear-gradient(135deg,#0ea5e9,#1e293b)',
-    type: 'image',
-    durationSeconds: Math.max(1, input.scene.duration_ms / 1000),
-    status: 'ready',
-    width: w,
-    height: h,
-  }
-  return {
-    item: {
-      sceneId: input.scene.scene_id,
-      label: input.scene.title,
-      status: 'ready',
-      assetId,
-      thumbPath: objectUrl,
-      fullPath: objectUrl,
-      w,
-      h,
-    },
-    mediaItem,
-  }
+  throw lastError instanceof Error ? lastError : new Error('No se pudo generar la imagen de la escena.')
 }
 
 /**
