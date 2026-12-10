@@ -186,9 +186,51 @@ describe('AI operations and proposal parser', () => {
       { type: 'add_marker', time: 1, label: 'Intro' },
       { type: 'delete_clip', clipId: 'c1' },
       { type: 'set_sequence', width: 1080, height: 1920, frameRate: 30 },
+      { type: 'ripple_trim', clipId: 'c1', edge: 'end', delta: -1 },
       { type: 'set_clip_volume', clipId: 'c2', volume: 80 },
     ])
-    expect(destructive).toHaveLength(2)
-    expect(destructive.map((op) => op.type)).toEqual(['delete_clip', 'set_sequence'])
+    expect(destructive).toHaveLength(3)
+    expect(destructive.map((op) => op.type)).toEqual(['delete_clip', 'set_sequence', 'ripple_trim'])
+  })
+
+  it('applies Phase K operations (speed, crop, effects, adjustment layer, freeze frame, ripple trim, auto audio/markers)', () => {
+    const firstClip = useEditorStore.getState().tracks[0]?.clips[0]
+    expect(firstClip).toBeDefined()
+    const clipId = firstClip!.id
+
+    const result = applyAIOperations([
+      { type: 'set_clip_speed', clipId, speed: 2, preservePitch: true },
+      { type: 'set_clip_crop', clipId, l: 10, r: 10 },
+      { type: 'set_clip_effect', clipId, effectId: 'cine-teal-orange', params: { intensity: 75 } },
+      { type: 'add_adjustment_layer', start: 0, duration: 5 },
+      { type: 'freeze_frame', clipId, time: firstClip!.start + 0.5, duration: 2 },
+      { type: 'auto_balance_audio' },
+      { type: 'auto_scene_markers' },
+    ])
+
+    expect(result.failed).toBe(0)
+    expect(result.applied).toBe(7)
+
+    const updated = useEditorStore.getState().tracks.flatMap((t) => t.clips).find((c) => c.id === clipId)
+    expect(updated?.speed).toBe(2)
+    expect(updated?.preservePitch).toBe(true)
+    expect(updated?.crop).toEqual({ l: 10, t: 0, r: 10, b: 0 })
+    expect(updated?.effects?.some((e) => e.effectId === 'cine-teal-orange')).toBe(true)
+
+    const allClips = useEditorStore.getState().tracks.flatMap((t) => t.clips)
+    expect(allClips.some((c) => c.kind === 'adjustment')).toBe(true)
+
+    // Remove the effect
+    const removeRes = applyAIOperations([{ type: 'remove_clip_effect', clipId, effectId: 'cine-teal-orange' }])
+    expect(removeRes.applied).toBe(1)
+    const afterRemove = useEditorStore.getState().tracks.flatMap((t) => t.clips).find((c) => c.id === clipId)
+    expect(afterRemove?.effects?.some((e) => e.effectId === 'cine-teal-orange')).toBe(false)
+
+    // Ripple trim end
+    const beforeDur = afterRemove!.duration
+    const trimRes = applyAIOperations([{ type: 'ripple_trim', clipId, edge: 'end', delta: -0.5 }])
+    expect(trimRes.applied).toBe(1)
+    const afterTrim = useEditorStore.getState().tracks.flatMap((t) => t.clips).find((c) => c.id === clipId)
+    expect(afterTrim!.duration).toBeCloseTo(Math.max(0.1, beforeDur - 0.5), 2)
   })
 })

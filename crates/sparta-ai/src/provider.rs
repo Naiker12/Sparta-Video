@@ -151,6 +151,61 @@ pub fn validate_chat_request(request: &ChatRequest) -> Result<ProviderFamily, Ap
 }
 
 fn timeline_edit_tool_parameters() -> Value {
+    let op_types = [
+        "add_marker",
+        "split_clip",
+        "delete_clip",
+        "move_clip",
+        "set_clip_volume",
+        "set_clip_opacity",
+        "add_track",
+        "set_clip_fades",
+        "set_clip_transform",
+        "set_clip_blend",
+        "duplicate_clip",
+        "pack_clips",
+        "set_sequence",
+        "add_text_clip",
+        "generate_subtitles",
+        "ripple_trim",
+        "set_clip_speed",
+        "add_adjustment_layer",
+        "set_clip_effect",
+        "remove_clip_effect",
+        "set_clip_crop",
+        "freeze_frame",
+        "auto_balance_audio",
+        "auto_scene_markers",
+    ];
+    let item_props = json!({
+        "type": { "type": "string", "enum": op_types },
+        "clipId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "time": { "type": "number" },
+        "start": { "type": "number" },
+        "duration": { "type": "number" },
+        "edge": { "type": "string", "enum": ["start", "end"] },
+        "delta": { "type": "number" },
+        "speed": { "type": "number" },
+        "preservePitch": { "type": "boolean" },
+        "effectId": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "l": { "type": "number" },
+        "t": { "type": "number" },
+        "r": { "type": "number" },
+        "b": { "type": "number" },
+        "label": { "type": "string" },
+        "text": { "type": "string" },
+        "presetId": { "type": "string" },
+        "volume": { "type": "number" },
+        "opacity": { "type": "number" },
+        "fadeIn": { "type": "number" },
+        "fadeOut": { "type": "number" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "frameRate": { "type": "integer" },
+        "kind": { "type": "string", "enum": ["video", "audio"] }
+    });
     json!({
         "type": "object",
         "properties": {
@@ -161,44 +216,7 @@ fn timeline_edit_tool_parameters() -> Value {
                 "description": "Lista ordenada de operaciones reales sobre la línea de tiempo de Sparta Video",
                 "items": {
                     "type": "object",
-                    "properties": {
-                        "type": {
-                            "type": "string",
-                            "enum": [
-                                "add_marker",
-                                "split_clip",
-                                "delete_clip",
-                                "move_clip",
-                                "set_clip_volume",
-                                "set_clip_opacity",
-                                "add_track",
-                                "set_clip_fades",
-                                "set_clip_transform",
-                                "set_clip_blend",
-                                "duplicate_clip",
-                                "pack_clips",
-                                "set_sequence",
-                                "add_text_clip",
-                                "generate_subtitles"
-                            ]
-                        },
-                        "clipId": { "type": "string" },
-                        "trackId": { "type": "string" },
-                        "time": { "type": "number" },
-                        "start": { "type": "number" },
-                        "duration": { "type": "number" },
-                        "label": { "type": "string" },
-                        "text": { "type": "string" },
-                        "presetId": { "type": "string" },
-                        "volume": { "type": "number" },
-                        "opacity": { "type": "number" },
-                        "fadeIn": { "type": "number" },
-                        "fadeOut": { "type": "number" },
-                        "width": { "type": "integer" },
-                        "height": { "type": "integer" },
-                        "frameRate": { "type": "integer" },
-                        "kind": { "type": "string", "enum": ["video", "audio"] }
-                    },
+                    "properties": item_props,
                     "required": ["type"]
                 }
             }

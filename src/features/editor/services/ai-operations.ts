@@ -91,6 +91,56 @@ export const aiOperationSchema = z.discriminatedUnion('type', [
       )
       .min(1),
   }),
+  z.object({
+    type: z.literal('ripple_trim'),
+    clipId: z.string(),
+    edge: z.enum(['start', 'end']),
+    delta: z.number(),
+  }),
+  z.object({
+    type: z.literal('set_clip_speed'),
+    clipId: z.string(),
+    speed: z.number().min(0.1).max(8),
+    preservePitch: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal('add_adjustment_layer'),
+    start: z.number().nonnegative().optional(),
+    duration: z.number().positive().optional(),
+  }),
+  z.object({
+    type: z.literal('set_clip_effect'),
+    clipId: z.string(),
+    effectId: z.string().min(1),
+    enabled: z.boolean().optional(),
+    intensity: z.number().min(0).max(200).optional(),
+    params: z.record(z.string(), z.number()).optional(),
+  }),
+  z.object({
+    type: z.literal('remove_clip_effect'),
+    clipId: z.string(),
+    effectId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('set_clip_crop'),
+    clipId: z.string(),
+    l: z.number().min(0).max(90).optional(),
+    t: z.number().min(0).max(90).optional(),
+    r: z.number().min(0).max(90).optional(),
+    b: z.number().min(0).max(90).optional(),
+  }),
+  z.object({
+    type: z.literal('freeze_frame'),
+    clipId: z.string(),
+    time: z.number().nonnegative().optional(),
+    duration: z.number().positive().optional(),
+  }),
+  z.object({
+    type: z.literal('auto_balance_audio'),
+  }),
+  z.object({
+    type: z.literal('auto_scene_markers'),
+  }),
 ])
 
 export type AIOperation = z.infer<typeof aiOperationSchema>
@@ -190,6 +240,7 @@ const DESTRUCTIVE_OP_TYPES: ReadonlySet<AIOperation['type']> = new Set([
   'delete_clip',
   'pack_clips',
   'set_sequence',
+  'ripple_trim',
 ])
 
 export function getDestructiveOperations(operations: AIOperation[]): AIOperation[] {
@@ -352,6 +403,136 @@ export function applyAIOperations(operations: AIOperation[]): { applied: number;
             else failed += 1
             break
           }
+          case 'ripple_trim': {
+            const track = currentStore.tracks.find((trk) => trk.clips.some((c) => c.id === op.clipId))
+            const clip = track?.clips.find((c) => c.id === op.clipId)
+            if (!track || !clip) {
+              failed += 1
+              break
+            }
+            const minDur = 0.1
+            const oldEnd = clip.start + clip.duration
+            let nextDuration = clip.duration
+            let nextOffset = clip.offset ?? 0
+            let shift = 0
+            if (op.edge === 'end') {
+              nextDuration = Math.max(minDur, clip.duration + op.delta)
+              shift = nextDuration - clip.duration
+            } else {
+              const clampedDelta = Math.min(clip.duration - minDur, op.delta)
+              nextDuration = Math.max(minDur, clip.duration - clampedDelta)
+              nextOffset = Math.max(0, nextOffset + clampedDelta * (clip.speed ?? 1))
+              shift = -clampedDelta
+            }
+            currentStore.updateClip(clip.id, { duration: nextDuration, offset: nextOffset })
+            if (Math.abs(shift) > 0.0001) {
+              const subsequent = track.clips
+                .filter((c) => c.id !== clip.id && c.start >= oldEnd - 0.001)
+                .sort((a, b) => (shift > 0 ? b.start - a.start : a.start - b.start))
+              for (const other of subsequent) {
+                currentStore.moveClip(other.id, Math.max(0, other.start + shift))
+              }
+            }
+            applied += 1
+            break
+          }
+          case 'set_clip_speed': {
+            const clip = currentStore.tracks.flatMap((trk) => trk.clips).find((c) => c.id === op.clipId)
+            if (clip) {
+              const oldSpeed = clip.speed ?? 1
+              const scaledDuration = Math.max(0.1, (clip.duration * oldSpeed) / op.speed)
+              currentStore.updateClip(op.clipId, {
+                speed: op.speed,
+                duration: Math.round(scaledDuration * 100) / 100,
+                ...(op.preservePitch !== undefined ? { preservePitch: op.preservePitch } : {}),
+              })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'add_adjustment_layer': {
+            const id = currentStore.addAdjustmentLayer(op.start, op.duration)
+            if (id) applied += 1
+            else failed += 1
+            break
+          }
+          case 'set_clip_effect': {
+            const clip = currentStore.tracks.flatMap((trk) => trk.clips).find((c) => c.id === op.clipId)
+            if (clip) {
+              const existing = clip.effects ?? []
+              const idx = existing.findIndex((eff) => eff.effectId === op.effectId)
+              const nextEffects = [...existing]
+              if (idx >= 0) {
+                nextEffects[idx] = {
+                  ...nextEffects[idx],
+                  enabled: op.enabled ?? nextEffects[idx].enabled,
+                  intensity: op.intensity ?? op.params?.intensity ?? nextEffects[idx].intensity,
+                  params: { ...nextEffects[idx].params, ...(op.params ?? {}) },
+                }
+              } else {
+                nextEffects.push({
+                  id: `eff-${crypto.randomUUID()}`,
+                  effectId: op.effectId,
+                  enabled: op.enabled ?? true,
+                  intensity: op.intensity ?? op.params?.intensity ?? 100,
+                  params: op.params ?? {},
+                })
+              }
+              currentStore.updateClip(op.clipId, { effects: nextEffects })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'remove_clip_effect': {
+            const clip = currentStore.tracks.flatMap((trk) => trk.clips).find((c) => c.id === op.clipId)
+            if (clip && clip.effects?.some((eff) => eff.effectId === op.effectId)) {
+              currentStore.updateClip(op.clipId, {
+                effects: clip.effects.filter((eff) => eff.effectId !== op.effectId),
+              })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'set_clip_crop': {
+            const clip = currentStore.tracks.flatMap((trk) => trk.clips).find((c) => c.id === op.clipId)
+            if (clip) {
+              const curr = clip.crop ?? { l: 0, t: 0, r: 0, b: 0 }
+              currentStore.updateClip(op.clipId, {
+                crop: {
+                  l: op.l ?? curr.l,
+                  t: op.t ?? curr.t,
+                  r: op.r ?? curr.r,
+                  b: op.b ?? curr.b,
+                },
+              })
+              applied += 1
+            } else {
+              failed += 1
+            }
+            break
+          }
+          case 'freeze_frame': {
+            const id = currentStore.freezeFrame(op.clipId, op.time, op.duration)
+            if (id) applied += 1
+            else failed += 1
+            break
+          }
+          case 'auto_balance_audio': {
+            currentStore.autoAudioBalance()
+            applied += 1
+            break
+          }
+          case 'auto_scene_markers': {
+            currentStore.autoSceneMarkers()
+            applied += 1
+            break
+          }
         }
       } catch {
         failed += 1
@@ -379,5 +560,14 @@ export function formatOperationLabel(op: AIOperation): string {
     case 'set_sequence': return `${t('Ajustar secuencia', 'Set sequence')} ${op.width}×${op.height} (${op.frameRate} fps)`
     case 'add_text_clip': return `${t('Añadir texto animado', 'Add animated text')} "${op.text}" (${op.start}s)`
     case 'generate_subtitles': return `${t('Generar secuencia de subtítulos Pro', 'Generate Pro subtitle sequence')} (${op.entries.length} ${t('bloques', 'blocks')})`
+    case 'ripple_trim': return `${t('Recorte ripple', 'Ripple trim')} [${op.clipId}] (${op.edge}, ${op.delta >= 0 ? '+' : ''}${op.delta}s)`
+    case 'set_clip_speed': return `${t('Velocidad de clip', 'Clip speed')} [${op.clipId}] = ${op.speed}×`
+    case 'add_adjustment_layer': return `${t('Añadir capa de ajuste', 'Add adjustment layer')}${op.start !== undefined ? ` (${op.start}s)` : ''}`
+    case 'set_clip_effect': return `${t('Aplicar efecto', 'Apply effect')} "${op.effectId}" → [${op.clipId}]`
+    case 'remove_clip_effect': return `${t('Quitar efecto', 'Remove effect')} "${op.effectId}" ← [${op.clipId}]`
+    case 'set_clip_crop': return `${t('Recortar encuadre', 'Crop clip')} [${op.clipId}]`
+    case 'freeze_frame': return `${t('Congelar fotograma', 'Freeze frame')} [${op.clipId}]${op.duration ? ` (${op.duration}s)` : ''}`
+    case 'auto_balance_audio': return t('Balancear mezcla de audio automáticamente', 'Auto-balance audio mix')
+    case 'auto_scene_markers': return t('Añadir marcadores automáticos de escena', 'Add automatic scene markers')
   }
 }
