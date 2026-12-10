@@ -1317,6 +1317,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 <MessageView
                   message={displayModel}
                   context={{
+                    activeModelLabel: selected?.model.name,
                     hasStructuredPayload,
                     handledToolNames: proposal ? HANDLED_TOOL_NAMES : undefined,
                     onRetry: isLatestAssistant ? () => void regenerateLast() : undefined,

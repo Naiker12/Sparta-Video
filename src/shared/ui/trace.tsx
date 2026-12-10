@@ -103,7 +103,7 @@ export function TraceCollapsibleContent({
     <div
       data-slot="trace-collapsible-content"
       className={cn(
-        'ml-[7px] mt-1 border-l border-border/80 pl-3.5 py-0.5 text-[11px] leading-relaxed text-muted-foreground',
+        'trace-enter ml-[7px] mt-1 border-l border-border/80 pl-3.5 py-0.5 text-[11px] leading-relaxed text-muted-foreground',
         className,
       )}
       {...props}
@@ -123,7 +123,7 @@ export function TraceLine({ status, className, ...props }: TraceLineProps) {
       data-slot="trace-line"
       data-status={status}
       className={cn(
-        'inline-flex min-w-0 items-center gap-1.5 text-[11.5px] leading-snug',
+        'trace-enter inline-flex min-w-0 items-center gap-1.5 text-[11.5px] leading-snug',
         status === 'running' && 'text-foreground',
         status === 'pending' && 'text-muted-foreground/65',
         status === 'error' && 'text-destructive',

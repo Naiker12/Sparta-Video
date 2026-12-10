@@ -287,10 +287,16 @@ fn build_chat_http_request(
                     })
                 })
                 .collect();
+            let mut generation_config = json!({ "maxOutputTokens": 4096 });
+            if supports_gemini_thinking(&request.model_id) {
+                generation_config["thinkingConfig"] = json!({
+                    "includeThoughts": true
+                });
+            }
             let mut body = json!({
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": contents,
-                "generationConfig": {"maxOutputTokens": 2048}
+                "generationConfig": generation_config
             });
             if enable_edit_tool {
                 body["tools"] = json!([{
@@ -796,7 +802,15 @@ pub async fn list_models(
     Ok(models)
 }
 
-pub fn gemini_capabilities(id: &str, methods: &[&str]) -> Vec<String> {
+pub fn supports_gemini_thinking(model_id: &str) -> bool {
+    let id = model_id.to_ascii_lowercase();
+    if id.contains("gemma") || id.contains("-image") || id.contains("tts") || id.contains("imagen") || id.contains("veo") || id.contains("lyria") {
+        return false;
+    }
+    id.contains("gemini-2.5-") || id.contains("gemini-3") || id.contains("thinking")
+}
+
+fn gemini_capabilities(id: &str, methods: &[&str]) -> Vec<String> {
     let id = id.to_ascii_lowercase();
     let has = |m: &str| methods.iter().any(|x| x.eq_ignore_ascii_case(m));
 
@@ -959,6 +973,18 @@ mod tests {
             gemini_capabilities("gemini-2.5-flash", &["generateContent"]),
             vec!["text"]
         );
+    }
+
+    #[test]
+    fn gemini_thinking_detection_matches_2_5_and_3_only() {
+        assert!(supports_gemini_thinking("gemini-2.5-flash"));
+        assert!(supports_gemini_thinking("gemini-2.5-pro"));
+        assert!(supports_gemini_thinking("gemini-3-flash-preview"));
+        assert!(supports_gemini_thinking("gemini-2.0-flash-thinking-exp"));
+        assert!(!supports_gemini_thinking("gemma-4-26b-a4b-it"));
+        assert!(!supports_gemini_thinking("gemini-2.0-flash"));
+        assert!(!supports_gemini_thinking("gemini-2.5-flash-image"));
+        assert!(!supports_gemini_thinking("gemini-2.5-flash-preview-tts"));
     }
 
     #[tokio::test]

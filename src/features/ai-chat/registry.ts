@@ -43,7 +43,11 @@ function TextPartAdapter({
   part: Extract<MessagePart, { type: 'text' }>
   context?: PartRenderContext
 }) {
-  return createElement(TextPart, { part, hasStructuredPayload: context?.hasStructuredPayload })
+  return createElement(TextPart, {
+    part,
+    hasStructuredPayload: context?.hasStructuredPayload,
+    isStreaming: context?.isStreaming,
+  })
 }
 
 function ReasoningPartAdapter({

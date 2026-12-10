@@ -72,6 +72,12 @@ export function Subagent({
             </TraceLine>
           </TraceCollapsibleTrigger>
 
+          {status === 'running' && (
+            <div className="ml-[7px] mt-1 h-[2px] w-48 max-w-full overflow-hidden rounded-full bg-primary/12">
+              <div className="h-full w-1/3 rounded-full bg-primary/80 toast-indeterminate" />
+            </div>
+          )}
+
           <TraceCollapsibleContent className="space-y-1.5">
             {task && <p className="m-0 text-[10.5px] text-muted-foreground">{task}</p>}
             <Trace>

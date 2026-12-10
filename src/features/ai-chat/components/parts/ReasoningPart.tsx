@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from 'react'
-import { CheckCircle2, LoaderCircle } from 'lucide-react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { CheckCircle2, LoaderCircle, Sparkles } from 'lucide-react'
 import {
   Trace,
   TraceCollapsible,
@@ -35,7 +35,9 @@ export interface ReasoningPartProps {
 
 /**
  * Built directly on shadcn/ui `Trace` + `TraceCollapsible` (no heavy card box):
- * opens while streaming, closes automatically when done unless the user toggled it.
+ * - Opens while streaming with live animated progress hairline & blinking cursor.
+ * - Stays visible and open by default when real thinking text exists (so reasoning never vanishes),
+ *   and stays expandable with phases + model + token metrics when finished.
  */
 export const ReasoningPart = memo(function ReasoningPart({
   part,
@@ -44,15 +46,22 @@ export const ReasoningPart = memo(function ReasoningPart({
   const isStreaming = Boolean(part.isStreaming)
   const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined)
   const [liveElapsed, setLiveElapsed] = useState(0)
+  const thoughtBoxRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!isStreaming) return
     const startedAt = Date.now()
     const timer = window.setInterval(() => {
       setLiveElapsed((Date.now() - startedAt) / 1000)
-    }, 250)
+    }, 200)
     return () => window.clearInterval(timer)
   }, [isStreaming])
+
+  useEffect(() => {
+    if (isStreaming && thoughtBoxRef.current) {
+      thoughtBoxRef.current.scrollTop = thoughtBoxRef.current.scrollHeight
+    }
+  }, [isStreaming, part.text])
 
   const hasText = part.text.trim().length > 0
   const hasDetails = hasText || part.phases.length > 0
@@ -66,29 +75,39 @@ export const ReasoningPart = memo(function ReasoningPart({
   const elapsedLabel = displayedElapsed !== undefined ? `${displayedElapsed.toFixed(1)}s` : undefined
 
   const title = isStreaming
-    ? latestPhase
-      ? getPhaseLabel(latestPhase.phase)
-      : t('Pensando', 'Thinking')
+    ? hasText
+      ? t('Razonando y organizando…', 'Reasoning & planning…')
+      : latestPhase
+        ? getPhaseLabel(latestPhase.phase)
+        : t('Pensando…', 'Thinking…')
     : elapsedLabel
       ? t(`Pensó ${elapsedLabel}`, `Thought for ${elapsedLabel}`)
-      : t('Pensó', 'Thought')
+      : t('Razonamiento', 'Thought')
 
-  // Prefer real model reported by provider phase detail if present
+  // Keep model label visible both during streaming and after completion
   const waitingDetail = part.phases.find((p) => p.phase === 'waitingProvider')?.detail
-  const modelHint = isStreaming ? (waitingDetail || activeModelLabel) : undefined
+  const modelHint = waitingDetail || activeModelLabel
+  const defaultExpanded = isStreaming || hasText
 
   const headerLine = (
     <TraceLine status={isStreaming ? 'running' : undefined} className="min-w-0">
       <TraceIcon>
         {isStreaming ? (
           <LoaderCircle size={13} className="animate-spin text-primary" />
+        ) : hasText ? (
+          <Sparkles size={12} className="text-primary/80" />
         ) : (
-          <CheckCircle2 size={13} className="text-muted-foreground" />
+          <CheckCircle2 size={13} className="text-emerald-500" />
         )}
       </TraceIcon>
       <TraceTitle running={isStreaming}>{title}</TraceTitle>
       {modelHint && <TraceDescription className="truncate max-w-[140px]">{modelHint}</TraceDescription>}
       {isStreaming && elapsedLabel && <TraceDescription>{elapsedLabel}</TraceDescription>}
+      {!isStreaming && part.phases.length > 0 && (
+        <TraceDescription>
+          {part.phases.length} {t('pasos', 'steps')}
+        </TraceDescription>
+      )}
     </TraceLine>
   )
 
@@ -102,8 +121,13 @@ export const ReasoningPart = memo(function ReasoningPart({
         {!hasDetails ? (
           headerLine
         ) : (
-          <TraceCollapsible open={userOpen ?? isStreaming} onOpenChange={setUserOpen}>
+          <TraceCollapsible open={userOpen ?? defaultExpanded} onOpenChange={setUserOpen}>
             <TraceCollapsibleTrigger className="min-w-0">{headerLine}</TraceCollapsibleTrigger>
+            {isStreaming && (
+              <div className="ml-[7px] mt-1 h-[2px] w-44 max-w-full overflow-hidden rounded-full bg-primary/12">
+                <div className="h-full w-1/3 rounded-full bg-primary/80 toast-indeterminate" />
+              </div>
+            )}
             <TraceCollapsibleContent className="space-y-1.5">
               {part.phases.length > 0 && (
                 <Trace>
@@ -129,8 +153,12 @@ export const ReasoningPart = memo(function ReasoningPart({
                 </Trace>
               )}
               {hasText && (
-                <div className="max-h-44 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
+                <div
+                  ref={thoughtBoxRef}
+                  className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-secondary/30 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground"
+                >
                   {part.text}
+                  {isStreaming && <span className="streaming-cursor" aria-hidden="true" />}
                 </div>
               )}
               {part.usage && (part.usage.input_tokens > 0 || part.usage.output_tokens > 0) && (
