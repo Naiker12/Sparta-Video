@@ -49,6 +49,8 @@ export function ModelSelector({
       placeholder={placeholder}
       ariaLabel={ariaLabel}
       className={className}
+      side="top"
+      popupClassName={showIcon ? 'w-[min(280px,65vw)]' : undefined}
       triggerClassName={cn(
         variant === 'ghost'
           ? 'h-7 rounded-lg border-transparent bg-transparent px-1.5 text-[11.5px] font-medium text-foreground/90 shadow-none hover:bg-secondary/60'

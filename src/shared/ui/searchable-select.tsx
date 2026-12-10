@@ -21,6 +21,8 @@ export interface SearchableSelectProps {
   ariaLabel?: string
   className?: string
   triggerClassName?: string
+  popupClassName?: string
+  side?: 'top' | 'bottom'
   disabled?: boolean
 }
 
@@ -33,6 +35,8 @@ export function SearchableSelect({
   ariaLabel,
   className,
   triggerClassName,
+  popupClassName,
+  side = 'bottom',
   disabled = false,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false)
@@ -111,7 +115,11 @@ export function SearchableSelect({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+          className={cn(
+            "absolute left-0 z-50 w-full overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg",
+            side === 'top' ? 'bottom-full mb-1 min-w-40' : 'top-full mt-1',
+            popupClassName,
+          )}
         >
           {showSearch && (
             <div className="flex items-center gap-1.5 border-b border-border/70 px-2.5 py-1.5">
@@ -166,7 +174,7 @@ export function SearchableSelect({
                       {opt.icon && <span className="mt-0.5 shrink-0">{opt.icon}</span>}
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[11.5px] font-medium leading-tight">{opt.label}</span>
+                          <span className="break-words text-xs font-medium leading-snug">{opt.label}</span>
                           {opt.badge && (
                             <span className="rounded border border-border/80 bg-secondary/70 px-1 py-0 text-[8.5px] font-medium text-muted-foreground">
                               {opt.badge}

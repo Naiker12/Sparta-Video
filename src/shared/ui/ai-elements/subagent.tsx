@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Bot, CheckCircle2, CircleDot, LoaderCircle, XCircle } from 'lucide-react'
+import { Bot, TriangleAlert, CheckCircle2, CircleDot, LoaderCircle, XCircle } from 'lucide-react'
+import { Badge } from '../badge'
 import { cn } from '../../lib/utils'
 import {
   Trace,
@@ -12,7 +13,7 @@ import {
   TraceTitle,
 } from '../trace'
 
-export type SubagentStatus = 'pending' | 'running' | 'complete' | 'error'
+export type SubagentStatus = 'pending' | 'running' | 'complete' | 'error' | 'warning'
 
 export interface SubagentStep {
   id: string
@@ -25,6 +26,7 @@ export interface SubagentStep {
 export interface SubagentProps extends React.HTMLAttributes<HTMLDivElement> {
   name: string
   model?: string
+  summary?: string
   task?: string
   status?: SubagentStatus
   steps?: SubagentStep[]
@@ -37,6 +39,7 @@ export interface SubagentProps extends React.HTMLAttributes<HTMLDivElement> {
 export function Subagent({
   name,
   model,
+  summary,
   task,
   status = 'running',
   steps = [],
@@ -66,12 +69,14 @@ export function Subagent({
       <Trace>
         <TraceCollapsible defaultOpen={defaultOpen}>
           <TraceCollapsibleTrigger className="min-w-0">
-            <TraceLine status={status} className="min-w-0">
+            <TraceLine status={status === 'warning' ? undefined : status} className="min-w-0">
               <TraceIcon>
                 {status === 'running' ? (
                   <LoaderCircle size={13} className="animate-spin text-primary" />
                 ) : status === 'complete' ? (
                   <CheckCircle2 size={13} className="text-emerald-500" />
+                ) : status === 'warning' ? (
+                  <TriangleAlert size={13} className="text-amber-500" />
                 ) : status === 'error' ? (
                   <XCircle size={13} className="text-destructive" />
                 ) : (
@@ -79,7 +84,7 @@ export function Subagent({
                 )}
               </TraceIcon>
               <TraceTitle running={status === 'running'}>{name}</TraceTitle>
-              {model && <TraceDescription className="truncate">{model}</TraceDescription>}
+              {(summary || model) && <TraceDescription className="min-w-0 shrink truncate">{summary || model}</TraceDescription>}
               {status === 'running' && liveElapsed > 0 && (
                 <TraceDescription>{liveElapsed.toFixed(1)}s</TraceDescription>
               )}
@@ -96,12 +101,14 @@ export function Subagent({
             {task && <p className="m-0 text-[10.5px] text-muted-foreground">{task}</p>}
             <Trace>
               {steps.map((step) => (
-                <TraceLine key={step.id} status={step.status}>
+                <TraceLine key={step.id} status={step.status === 'warning' ? undefined : step.status} className="flex-wrap">
                   <TraceIcon>
                     {step.status === 'running' ? (
                       <LoaderCircle size={11} className="animate-spin text-primary" />
                     ) : step.status === 'complete' ? (
                       <CheckCircle2 size={11} className="text-emerald-500" />
+                    ) : step.status === 'warning' ? (
+                      <TriangleAlert size={11} className="text-amber-500" />
                     ) : step.status === 'error' ? (
                       <XCircle size={11} className="text-destructive" />
                     ) : (
@@ -111,8 +118,12 @@ export function Subagent({
                   <TraceTitle running={step.status === 'running'} className="text-[11px] font-normal">
                     {step.label}
                   </TraceTitle>
-                  {step.model && <TraceDescription className="truncate">{step.model}</TraceDescription>}
-                  {step.detail && <TraceDescription className="truncate">{step.detail}</TraceDescription>}
+                  {step.model && (
+                    <Badge variant="outline" className="min-w-0 whitespace-normal break-words px-1.5 font-normal">
+                      {step.model}
+                    </Badge>
+                  )}
+                  {step.detail && <TraceDescription className="min-w-0 shrink whitespace-normal break-words">{step.detail}</TraceDescription>}
                 </TraceLine>
               ))}
             </Trace>
