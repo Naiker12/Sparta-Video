@@ -227,7 +227,7 @@ pub async fn generate_image(
             "text": request.prompt
         }));
         let payload = json!({
-            "contents": [{ "parts": parts }],
+            "contents": [{ "role": "user", "parts": parts }],
             "generationConfig": {
                 "responseModalities": ["TEXT", "IMAGE"],
                 "imageConfig": { "aspectRatio": aspect }
@@ -270,18 +270,32 @@ pub async fn generate_image(
     }
 
     if matches!(request.kind.as_str(), "openai" | "compatible") {
-        let size = match aspect {
-            "9:16" => "1024x1792",
-            "16:9" => "1792x1024",
-            _ => "1024x1024",
+        let lower_model = request.model_id.to_ascii_lowercase();
+        let is_gpt_image = lower_model.contains("gpt-image");
+        let size = if is_gpt_image {
+            match aspect {
+                "9:16" => "1024x1536",
+                "16:9" => "1536x1024",
+                _ => "1024x1024",
+            }
+        } else {
+            match aspect {
+                "9:16" => "1024x1792",
+                "16:9" => "1792x1024",
+                _ => "1024x1024",
+            }
         };
-        let mut builder = client.post(format!("{base}/images/generations")).json(&json!({
+        let mut payload = json!({
             "model": request.model_id,
             "prompt": request.prompt,
             "n": 1,
-            "size": size,
-            "response_format": "b64_json"
-        }));
+            "size": size
+        });
+        // gpt-image-* always returns b64_json and rejects `response_format`
+        if !is_gpt_image {
+            payload["response_format"] = json!("b64_json");
+        }
+        let mut builder = client.post(format!("{base}/images/generations")).json(&payload);
         if !api_key.is_empty() {
             builder = builder.bearer_auth(api_key);
         }
@@ -296,6 +310,55 @@ pub async fn generate_image(
         }
         return Err(AppError::Provider(
             "El motor de imágenes no devolvió datos base64.".to_string(),
+        ));
+    }
+
+    if request.kind == "openrouter" {
+        if api_key.is_empty() {
+            return Err(AppError::MissingKey);
+        }
+        let payload = json!({
+            "model": request.model_id,
+            "messages": [{ "role": "user", "content": request.prompt }],
+            "modalities": ["image", "text"],
+            "image_config": { "aspect_ratio": aspect }
+        });
+        let response = send_request(
+            client
+                .post(format!("{base}/chat/completions"))
+                .bearer_auth(api_key)
+                .header("HTTP-Referer", "https://sparta.video")
+                .header("X-Title", "Sparta Video")
+                .json(&payload),
+            Some(Duration::from_secs(90)),
+            "OpenRouter Image",
+        )
+        .await?;
+        let body = read_json(response, "OpenRouter Image").await?;
+        let img_url = body
+            .pointer("/choices/0/message/images/0/image_url/url")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                AppError::Provider("OpenRouter no devolvió una imagen en la respuesta.".to_string())
+            })?;
+        if let Some((header, b64)) = img_url.split_once(',') {
+            let mime = header
+                .strip_prefix("data:")
+                .and_then(|s| s.split(';').next())
+                .unwrap_or("image/png");
+            let ext = if mime.contains("jpeg") || mime.contains("jpg") {
+                "jpg"
+            } else {
+                "png"
+            };
+            return Ok(GeneratedMediaResult {
+                data_base64: b64.to_string(),
+                mime_type: mime.to_string(),
+                extension: ext.to_string(),
+            });
+        }
+        return Err(AppError::Provider(
+            "OpenRouter devolvió un formato de imagen no compatible.".to_string(),
         ));
     }
 
