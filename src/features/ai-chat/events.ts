@@ -40,6 +40,8 @@ export type AgentEvent =
       asset_id: string
       duration_ms: number
       waveform_path: string
+      peaks?: number[]
+      label?: string
     }
   | {
       type: 'timeline_diff'

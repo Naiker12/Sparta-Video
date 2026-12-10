@@ -292,6 +292,8 @@ export async function runChatProductionPipeline(input: {
           asset_id: diskAudio.assetId,
           duration_ms: diskAudio.durationMs,
           waveform_path: diskAudio.audioPath,
+          peaks: diskAudio.peaks,
+          label: `Narración · ${voiceAssignment.model.name}`,
         })
       } else {
         let blob: Blob
@@ -346,6 +348,7 @@ export async function runChatProductionPipeline(input: {
           asset_id: assetId,
           duration_ms: durationSec * 1000,
           waveform_path: audioUrl,
+          label: `Narración · ${voiceAssignment.model.name}`,
         })
       }
     } catch {

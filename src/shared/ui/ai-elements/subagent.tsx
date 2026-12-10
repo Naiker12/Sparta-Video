@@ -45,6 +45,17 @@ export function Subagent({
   children,
   ...props
 }: SubagentProps) {
+  const [liveElapsed, setLiveElapsed] = React.useState(0)
+
+  React.useEffect(() => {
+    if (status !== 'running') return
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      setLiveElapsed((Date.now() - startedAt) / 1000)
+    }, 200)
+    return () => window.clearInterval(timer)
+  }, [status])
+
   return (
     <div
       data-slot="ai-subagent"
@@ -69,6 +80,9 @@ export function Subagent({
               </TraceIcon>
               <TraceTitle running={status === 'running'}>{name}</TraceTitle>
               {model && <TraceDescription className="truncate">{model}</TraceDescription>}
+              {status === 'running' && liveElapsed > 0 && (
+                <TraceDescription>{liveElapsed.toFixed(1)}s</TraceDescription>
+              )}
             </TraceLine>
           </TraceCollapsibleTrigger>
 

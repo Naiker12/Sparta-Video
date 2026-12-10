@@ -28,13 +28,59 @@ function resolveAudioSrc(path?: string): string {
 export const AudioCard = memo(function AudioCard({ part }: AudioCardProps) {
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
+  const [decodedPeaks, setDecodedPeaks] = useState<number[] | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const audioSrc = resolveAudioSrc(part.audioPath || part.waveformPath)
+
+  // Decode real audio peaks on demand if precomputed Rust peaks weren't attached (never fake sine waves)
+  useEffect(() => {
+    if ((part.peaks && part.peaks.length > 0) || !audioSrc || typeof AudioContext === 'undefined') return
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await fetch(audioSrc)
+        if (!res.ok || cancelled) return
+        const buf = await res.arrayBuffer()
+        if (cancelled) return
+        const ctx = new AudioContext()
+        try {
+          const decoded = await ctx.decodeAudioData(buf)
+          if (cancelled) return
+          const ch = decoded.getChannelData(0)
+          const bars = 64
+          const step = Math.max(1, Math.floor(ch.length / bars))
+          const out: number[] = []
+          let maxVal = 0.001
+          for (let i = 0; i < bars; i += 1) {
+            const start = i * step
+            const end = Math.min(ch.length, start + step)
+            let peak = 0
+            for (let j = start; j < end; j += 1) {
+              const abs = Math.abs(ch[j])
+              if (abs > peak) peak = abs
+            }
+            if (peak > maxVal) maxVal = peak
+            out.push(peak)
+          }
+          setDecodedPeaks(out.map((v) => Math.max(0.08, v / maxVal)))
+        } finally {
+          void ctx.close()
+        }
+      } catch {
+        /* ignore decode errors; fallback renders clean progress track */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [audioSrc, part.peaks])
 
   const peaks = useMemo(() => {
     if (part.peaks && part.peaks.length > 0) return part.peaks
-    // Deterministic lightweight bar profile when precomputed peaks are not provided inline
-    return Array.from({ length: 48 }, (_, i) => 0.25 + ((Math.sin(i * 0.7) + 1) * 0.35))
-  }, [part.peaks])
+    if (decodedPeaks && decodedPeaks.length > 0) return decodedPeaks
+    return null
+  }, [part.peaks, decodedPeaks])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -46,14 +92,26 @@ export const AudioCard = memo(function AudioCard({ part }: AudioCardProps) {
     const height = canvas.height
     ctx.clearRect(0, 0, width, height)
 
+    if (!peaks || peaks.length === 0) {
+      // Clean minimal real progress track (no fake sine waveform)
+      const trackY = Math.round(height / 2) - 2
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.28)'
+      ctx.fillRect(4, trackY, width - 8, 4)
+      if (progress > 0) {
+        ctx.fillStyle = '#3b82f6'
+        ctx.fillRect(4, trackY, Math.round((width - 8) * progress), 4)
+      }
+      return
+    }
+
     const barCount = peaks.length
     const gap = 2
     const barW = Math.max(2, (width - gap * (barCount - 1)) / barCount)
     const activeBars = Math.floor(progress * barCount)
 
     for (let i = 0; i < barCount; i += 1) {
-      const norm = Math.min(1, Math.max(0.12, peaks[i]))
-      const barH = Math.max(4, Math.round(norm * (height - 6)))
+      const norm = Math.min(1, Math.max(0.08, peaks[i]))
+      const barH = Math.max(3, Math.round(norm * (height - 6)))
       const x = i * (barW + gap)
       const y = (height - barH) / 2
       const isActive = progress > 0 && i <= activeBars
@@ -73,8 +131,6 @@ export const AudioCard = memo(function AudioCard({ part }: AudioCardProps) {
       stopChatAudio(part.id)
     }
   }, [part.id])
-
-  const audioSrc = resolveAudioSrc(part.audioPath || part.waveformPath)
 
   const togglePlay = () => {
     if (playing) {

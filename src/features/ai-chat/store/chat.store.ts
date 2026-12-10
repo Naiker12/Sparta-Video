@@ -398,6 +398,8 @@ export const useAIChatStore = create<AIChatStoreState>((set, get) => ({
                 assetId: event.asset_id,
                 durationMs: event.duration_ms,
                 waveformPath: event.waveform_path,
+                peaks: event.peaks,
+                label: event.label,
               },
             ],
           }

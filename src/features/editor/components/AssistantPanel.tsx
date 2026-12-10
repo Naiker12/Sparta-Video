@@ -957,12 +957,19 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       return registry.profiles.find((p) => p.id === pId)?.models.find((m) => m.id === mId)?.name ?? mId
     }
     const imageBatch = parts.find((p) => p.type === 'image_batch')
-    const totalImages = imageBatch?.type === 'image_batch' ? imageBatch.items.length : 0
-    const readyImages = imageBatch?.type === 'image_batch' ? imageBatch.items.filter((i) => i.status === 'ready').length : 0
-    const failedImages = imageBatch?.type === 'image_batch' ? imageBatch.items.filter((i) => i.status === 'error').length : 0
+    const imageItems = imageBatch?.type === 'image_batch' ? imageBatch.items : []
+    const totalImages = imageItems.length
+    const readyImages = imageItems.filter((i) => i.status === 'ready').length
+    const failedImages = imageItems.filter((i) => i.status === 'error').length
+    const activeImage = imageItems.find((i) => i.status === 'pending')
     const allImagesSettled = totalImages > 0 && readyImages + failedImages === totalImages
     const allImagesFailed = totalImages > 0 && failedImages === totalImages
-    const hasAudio = parts.some((p) => p.type === 'audio')
+    const audioPart = parts.find((p) => p.type === 'audio')
+    const hasAudio = !!audioPart
+    const audioDurLabel =
+      audioPart?.type === 'audio' && audioPart.durationMs > 0
+        ? `${Math.floor(audioPart.durationMs / 60000)}:${String(Math.round((audioPart.durationMs % 60000) / 1000)).padStart(2, '0')}`
+        : undefined
     const diffPart = parts.find((p) => p.type === 'timeline_diff')
     const hasDiff = !!diffPart
 
@@ -986,7 +993,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
 
     const summaryModel = isRunning
       ? selected?.model.name
-      : `${readyImages}/${totalImages} img${hasAudio ? ' · voz IA' : ''}${diffPart?.type === 'timeline_diff' ? ` · +${diffPart.added} clips` : ''}`
+      : `${readyImages}/${totalImages} img${hasAudio ? ` · voz ${audioDurLabel ?? 'IA'}` : ''}${diffPart?.type === 'timeline_diff' ? ` · +${diffPart.added} clips` : ''}`
 
     return (
       <Subagent
@@ -1001,6 +1008,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             id: 'director',
             label: t('Director · Escaleta aprobada', 'Director · Approved script'),
             model: selected?.model.name,
+            detail: totalImages > 0 ? `${totalImages} ${t('escenas', 'scenes')}` : undefined,
             status: 'complete',
           },
           {
@@ -1010,19 +1018,31 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 ? t(`Visual · Sin imágenes (0/${totalImages})`, `Visual · No images (0/${totalImages})`)
                 : allImagesSettled || (!isRunning && readyImages > 0)
                   ? t(`Visual · ${readyImages}/${totalImages} escenas listas`, `Visual · ${readyImages}/${totalImages} scenes ready`)
-                  : t(`Visual · Generando escenas (${readyImages}/${totalImages})`, `Visual · Generating scenes (${readyImages}/${totalImages})`),
+                  : activeImage?.label
+                    ? t(`Visual · ${activeImage.label}`, `Visual · ${activeImage.label}`)
+                    : t(`Visual · Generando escenas (${readyImages}/${totalImages})`, `Visual · Generating scenes (${readyImages}/${totalImages})`),
             model: resolveModelName(registry.assignments.image),
             status: visualStatus,
           },
           {
             id: 'voice',
-            label: hasAudio ? t('Voz · Locución lista', 'Voice · Narration ready') : t('Voz · Locución TTS', 'Voice · TTS narration'),
+            label: hasAudio
+              ? t('Voz · Locución lista', 'Voice · Narration ready')
+              : voiceStatus === 'running'
+                ? t('Voz · Sintetizando locución…', 'Voice · Synthesizing narration…')
+                : t('Voz · Locución TTS', 'Voice · TTS narration'),
             model: resolveModelName(registry.assignments.voice),
+            detail: audioDurLabel,
             status: voiceStatus,
           },
           {
             id: 'editor',
-            label: hasDiff ? t('Montador · Timeline actualizado', 'Editor · Timeline updated') : t('Montador · Timeline y subtítulos', 'Editor · Timeline & captions'),
+            label: hasDiff
+              ? t('Montador · Timeline actualizado', 'Editor · Timeline updated')
+              : editorStatus === 'running'
+                ? t('Montador · Colocando clips y subtítulos…', 'Editor · Placing clips & captions…')
+                : t('Montador · Timeline y subtítulos', 'Editor · Timeline & captions'),
+            detail: diffPart?.type === 'timeline_diff' ? `+${diffPart.added} clips` : undefined,
             status: editorStatus,
           },
         ]}
