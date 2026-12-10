@@ -155,7 +155,11 @@ export const ReasoningPart = memo(function ReasoningPart({
               {hasText && (
                 <div
                   ref={thoughtBoxRef}
-                  className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-secondary/30 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground"
+                  className={`max-h-52 overflow-y-auto whitespace-pre-wrap rounded-xl border px-3 py-2 text-[11px] leading-relaxed text-muted-foreground transition-colors ${
+                    isStreaming
+                      ? 'border-primary/20 bg-primary/[0.04] shadow-xs'
+                      : 'border-border/55 bg-secondary/25'
+                  }`}
                 >
                   {part.text}
                   {isStreaming && <span className="streaming-cursor" aria-hidden="true" />}

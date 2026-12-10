@@ -139,7 +139,7 @@ export const ImageGrid = memo(function ImageGrid({
                         height={item.h ?? 144}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full object-cover transition-all duration-500 animate-in fade-in zoom-in-95 group-hover:scale-[1.04]"
+                        className="img-materialize h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                       />
                     </button>
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 py-1.5">
@@ -206,18 +206,31 @@ export const ImageGrid = memo(function ImageGrid({
                   <div
                     role="status"
                     aria-label={`${t('Generando', 'Generating')} ${label}`}
-                    className="relative flex h-full w-full flex-col items-center justify-center gap-1.5 overflow-hidden bg-gradient-to-br from-primary/[0.08] via-secondary/60 to-primary/[0.04] p-2"
+                    className="relative flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-primary/[0.08] via-secondary/55 to-sky-500/[0.07] p-2.5"
                   >
-                    <div className="pointer-events-none absolute inset-0 -translate-x-full animate-[shimmer_2s_infinite] bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-                    <span className="relative flex size-7 items-center justify-center rounded-full bg-primary/12 text-primary animate-pulse">
-                      <Sparkles size={13} />
+                    <div
+                      aria-hidden="true"
+                      className="img-orb-a pointer-events-none absolute -left-6 -top-6 size-24 rounded-full bg-primary/25 blur-2xl"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="img-orb-b pointer-events-none absolute -bottom-6 -right-6 size-24 rounded-full bg-sky-400/25 blur-2xl"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 -translate-x-full animate-[shimmer_2.2s_infinite] bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                    />
+                    <span className="relative flex size-8 items-center justify-center rounded-full border border-primary/25 bg-background/75 text-primary shadow-xs backdrop-blur-md">
+                      <Sparkles size={14} className="animate-pulse" />
                     </span>
-                    <span className="relative truncate max-w-full text-[9.5px] font-medium text-foreground/85">
-                      {label}
-                    </span>
-                    <span className="relative text-[8.5px] text-muted-foreground shimmer">
-                      {t('Creando…', 'Creating…')}
-                    </span>
+                    <div className="relative flex max-w-full flex-col items-center gap-0.5 rounded-full border border-border/50 bg-background/70 px-2.5 py-0.5 backdrop-blur-md">
+                      <span className="truncate max-w-full text-[9.5px] font-semibold text-foreground/90">
+                        {label}
+                      </span>
+                      <span className="text-[8.5px] text-muted-foreground shimmer">
+                        {t('Creando imagen…', 'Creating image…')}
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>

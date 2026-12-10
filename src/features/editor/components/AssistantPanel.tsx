@@ -189,6 +189,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingDraft, setEditingDraft] = useState('')
+  const [retryingMessageId, setRetryingMessageId] = useState<string | null>(null)
   const [quickFormat, setQuickFormat] = useState<'9:16' | '16:9' | '1:1'>('9:16')
   const [quickDuration, setQuickDuration] = useState<'15s' | '30s' | '60s'>('30s')
   const [hasOlderMessages, setHasOlderMessages] = useState(false)
@@ -806,13 +807,31 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
   }
 
   const regenerateSceneInChat = async (messageId: string, sceneId: string) => {
-    if (requesting) return
+    if (requesting || retryingMessageId) return
     const targetScene = findSceneById(messageId, sceneId)
     const toastId = toast.loading(t(`Regenerando ${targetScene.title}…`, `Regenerating ${targetScene.title}…`))
+    setRetryingMessageId(messageId)
+    const pendingMessages = messages.map((entry) => {
+      if (entry.id !== messageId || !entry.parts) return entry
+      return {
+        ...entry,
+        parts: entry.parts.map((part) =>
+          part.type === 'image_batch'
+            ? {
+                ...part,
+                items: part.items.map((existing) =>
+                  existing.sceneId === sceneId ? { ...existing, status: 'pending' as const, error: undefined } : existing,
+                ),
+              }
+            : part,
+        ),
+      }
+    })
+    persist(pendingMessages)
     try {
       const { item, mediaItem } = await generateSceneImageAsset({ scene: targetScene })
       useEditorStore.getState().addAssets([mediaItem])
-      const updatedMessages = messages.map((entry) => {
+      const updatedMessages = pendingMessages.map((entry) => {
         if (entry.id !== messageId || !entry.parts) return entry
         return {
           ...entry,
@@ -829,7 +848,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       toast.success(t('Escena regenerada', 'Scene regenerated'), { id: toastId })
     } catch (reason) {
       const { short, full } = formatSceneError(reason)
-      const updatedMessages = messages.map((entry) => {
+      const updatedMessages = pendingMessages.map((entry) => {
         if (entry.id !== messageId || !entry.parts) return entry
         return {
           ...entry,
@@ -849,97 +868,121 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
         id: toastId,
         description: full !== short ? full.slice(0, 140) : undefined,
       })
+    } finally {
+      setRetryingMessageId(null)
     }
   }
 
   const regenerateFailedScenesInChat = async (messageId: string, sceneIds: string[]) => {
-    if (requesting || sceneIds.length === 0) return
+    if (requesting || retryingMessageId || sceneIds.length === 0) return
     const toastId = toast.loading(
       t(`Reintentando ${sceneIds.length} escena(s)…`, `Retrying ${sceneIds.length} scene(s)…`),
     )
-    let workingMessages = messages
+    setRetryingMessageId(messageId)
+    const idSet = new Set(sceneIds)
+    let workingMessages = messages.map((entry) => {
+      if (entry.id !== messageId || !entry.parts) return entry
+      return {
+        ...entry,
+        parts: entry.parts.map((part) =>
+          part.type === 'image_batch'
+            ? {
+                ...part,
+                items: part.items.map((existing) =>
+                  idSet.has(existing.sceneId) ? { ...existing, status: 'pending' as const, error: undefined } : existing,
+                ),
+              }
+            : part,
+        ),
+      }
+    })
+    persist(workingMessages)
     let succeeded = 0
     let lastErr: { isQuota: boolean; short: string; full: string } | null = null
 
-    for (let i = 0; i < sceneIds.length; i += 1) {
-      const sceneId = sceneIds[i]
-      if (lastErr?.isQuota) {
-        workingMessages = workingMessages.map((entry) => {
-          if (entry.id !== messageId || !entry.parts) return entry
-          return {
-            ...entry,
-            parts: entry.parts.map((part) =>
-              part.type === 'image_batch'
-                ? {
-                    ...part,
-                    items: part.items.map((existing) =>
-                      existing.sceneId === sceneId
-                        ? { ...existing, status: 'error' as const, error: lastErr!.short }
-                        : existing,
-                    ),
-                  }
-                : part,
-            ),
-          }
-        })
-        continue
+    try {
+      for (let i = 0; i < sceneIds.length; i += 1) {
+        const sceneId = sceneIds[i]
+        if (lastErr?.isQuota) {
+          workingMessages = workingMessages.map((entry) => {
+            if (entry.id !== messageId || !entry.parts) return entry
+            return {
+              ...entry,
+              parts: entry.parts.map((part) =>
+                part.type === 'image_batch'
+                  ? {
+                      ...part,
+                      items: part.items.map((existing) =>
+                        existing.sceneId === sceneId
+                          ? { ...existing, status: 'error' as const, error: lastErr!.short }
+                          : existing,
+                      ),
+                    }
+                  : part,
+              ),
+            }
+          })
+          continue
+        }
+        const targetScene = findSceneById(messageId, sceneId)
+        try {
+          const { item, mediaItem } = await generateSceneImageAsset({ scene: targetScene })
+          useEditorStore.getState().addAssets([mediaItem])
+          succeeded += 1
+          workingMessages = workingMessages.map((entry) => {
+            if (entry.id !== messageId || !entry.parts) return entry
+            return {
+              ...entry,
+              parts: entry.parts.map((part) =>
+                part.type === 'image_batch'
+                  ? {
+                      ...part,
+                      items: part.items.map((existing) => (existing.sceneId === sceneId ? item : existing)),
+                    }
+                  : part,
+              ),
+            }
+          })
+          persist(workingMessages)
+        } catch (reason) {
+          lastErr = formatSceneError(reason)
+          workingMessages = workingMessages.map((entry) => {
+            if (entry.id !== messageId || !entry.parts) return entry
+            return {
+              ...entry,
+              parts: entry.parts.map((part) =>
+                part.type === 'image_batch'
+                  ? {
+                      ...part,
+                      items: part.items.map((existing) =>
+                        existing.sceneId === sceneId
+                          ? { ...existing, status: 'error' as const, error: lastErr!.short }
+                          : existing,
+                      ),
+                    }
+                  : part,
+              ),
+            }
+          })
+        }
       }
-      const targetScene = findSceneById(messageId, sceneId)
-      try {
-        const { item, mediaItem } = await generateSceneImageAsset({ scene: targetScene })
-        useEditorStore.getState().addAssets([mediaItem])
-        succeeded += 1
-        workingMessages = workingMessages.map((entry) => {
-          if (entry.id !== messageId || !entry.parts) return entry
-          return {
-            ...entry,
-            parts: entry.parts.map((part) =>
-              part.type === 'image_batch'
-                ? {
-                    ...part,
-                    items: part.items.map((existing) => (existing.sceneId === sceneId ? item : existing)),
-                  }
-                : part,
-            ),
-          }
-        })
-        persist(workingMessages)
-      } catch (reason) {
-        lastErr = formatSceneError(reason)
-        workingMessages = workingMessages.map((entry) => {
-          if (entry.id !== messageId || !entry.parts) return entry
-          return {
-            ...entry,
-            parts: entry.parts.map((part) =>
-              part.type === 'image_batch'
-                ? {
-                    ...part,
-                    items: part.items.map((existing) =>
-                      existing.sceneId === sceneId
-                        ? { ...existing, status: 'error' as const, error: lastErr!.short }
-                        : existing,
-                    ),
-                  }
-                : part,
-            ),
-          }
-        })
-      }
-    }
 
-    persist(workingMessages)
-    if (succeeded === sceneIds.length) {
-      toast.success(t(`${succeeded} escena(s) regeneradas`, `${succeeded} scene(s) regenerated`), { id: toastId })
-    } else if (succeeded > 0) {
-      toast.warning(t(`${succeeded}/${sceneIds.length} escenas generadas`, `${succeeded}/${sceneIds.length} scenes generated`), {
-        id: toastId,
-        description: lastErr?.short,
-      })
-    } else {
-      toast.error(lastErr?.short ?? t('No se pudieron regenerar las escenas', 'Could not regenerate scenes'), {
-        id: toastId,
-        description: lastErr && lastErr.full !== lastErr.short ? lastErr.full.slice(0, 140) : undefined,
-      })
+      persist(workingMessages)
+      if (succeeded === sceneIds.length) {
+        toast.success(t(`${succeeded} escena(s) regeneradas`, `${succeeded} scene(s) regenerated`), { id: toastId })
+      } else if (succeeded > 0) {
+        toast.warning(t(`${succeeded}/${sceneIds.length} escenas generadas`, `${succeeded}/${sceneIds.length} scenes generated`), {
+          id: toastId,
+          description: lastErr?.short,
+        })
+      } else {
+        toast.error(lastErr?.short ?? t('No se pudieron regenerar las escenas', 'Could not regenerate scenes'), {
+          id: toastId,
+          description: lastErr && lastErr.full !== lastErr.short ? lastErr.full.slice(0, 140) : undefined,
+        })
+      }
+    } finally {
+      setRetryingMessageId(null)
     }
   }
 
@@ -1514,6 +1557,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                 <MessageView
                   message={displayModel}
                   context={{
+                    isStreaming: retryingMessageId === message.id ? true : undefined,
                     activeModelLabel: selected?.model.name,
                     hasStructuredPayload,
                     handledToolNames: proposal ? HANDLED_TOOL_NAMES : undefined,
