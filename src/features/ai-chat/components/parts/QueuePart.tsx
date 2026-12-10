@@ -1,9 +1,18 @@
 import { memo } from 'react'
-import { CheckCircle2, Circle, Square, XCircle } from 'lucide-react'
+import { CheckCircle2, Circle, ListChecks, LoaderCircle, Square, XCircle } from 'lucide-react'
 import { Badge } from '../../../../shared/ui/badge'
 import { Button } from '../../../../shared/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '../../../../shared/ui/card'
-import { Spinner } from '../../../../shared/ui/spinner'
+import { Card, CardContent } from '../../../../shared/ui/card'
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '../../../../shared/ui/trace'
 import { t } from '../../../../shared/i18n/locale'
 import type { ExportPartData, TaskQueuePartData } from '../../types'
 
@@ -12,66 +21,77 @@ export interface QueuePartProps {
   onCancel?: () => void
 }
 
+/**
+ * Built on shadcn/ui `Trace` (borderless task queue, no Card box).
+ */
 export const QueuePart = memo(function QueuePart({ part, onCancel }: QueuePartProps) {
   const doneCount = part.tasks.filter((task) => task.status === 'done').length
   const isRunning = part.tasks.some((task) => task.status === 'running')
 
   return (
-    <Card className="mt-2 border-border/75 bg-card shadow-xs">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1.5 pt-2.5">
-        <CardTitle className="truncate text-[11px]">{part.title}</CardTitle>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Badge variant="outline" className="px-1.5 py-0 font-mono text-[9px]">
-            {doneCount}/{part.tasks.length}
-          </Badge>
-          {isRunning && onCancel && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={onCancel}
-              className="h-5 gap-1 px-1.5 text-[9.5px] text-destructive hover:bg-destructive/15"
-            >
-              <Square size={9} />
-              {t('Cancelar', 'Cancel')}
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-1.5 pb-2.5 pt-0">
-        {part.tasks.map((task) => (
-          <div key={task.id} className="space-y-0.5">
-            <div className="flex items-center justify-between gap-2 text-[10px]">
-              <span className="flex min-w-0 items-center gap-1.5">
-                {task.status === 'running' ? (
-                  <Spinner className="size-3 shrink-0 text-primary" />
-                ) : task.status === 'done' ? (
-                  <CheckCircle2 size={11} className="shrink-0 text-emerald-500" />
-                ) : task.status === 'error' ? (
-                  <XCircle size={11} className="shrink-0 text-destructive" />
-                ) : (
-                  <Circle size={10} className="shrink-0 text-muted-foreground/50" />
-                )}
-                <span className="truncate text-foreground">{task.label}</span>
-              </span>
-              {task.pct !== undefined && (
-                <span className="shrink-0 font-mono text-[9px] text-muted-foreground">
-                  {Math.round(task.pct)}%
-                </span>
-              )}
-            </div>
-            {task.status === 'running' && task.pct !== undefined && (
-              <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
-                <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${Math.min(100, Math.max(0, task.pct))}%` }}
-                />
-              </div>
+    <div className="my-1.5 min-w-0">
+      <Trace>
+        <TraceCollapsible defaultOpen>
+          <div className="flex items-center justify-between gap-2">
+            <TraceCollapsibleTrigger className="min-w-0">
+              <TraceLine status={isRunning ? 'running' : 'complete'} className="min-w-0">
+                <TraceIcon>
+                  {isRunning ? (
+                    <LoaderCircle size={12} className="animate-spin text-primary" />
+                  ) : (
+                    <ListChecks size={12} className="text-muted-foreground" />
+                  )}
+                </TraceIcon>
+                <TraceTitle running={isRunning}>{part.title}</TraceTitle>
+                <TraceDescription>
+                  {doneCount}/{part.tasks.length}
+                </TraceDescription>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            {isRunning && onCancel && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={onCancel}
+                className="h-5 shrink-0 gap-1 px-1.5 text-[9.5px] text-destructive hover:bg-destructive/15"
+              >
+                <Square size={9} />
+                {t('Cancelar', 'Cancel')}
+              </Button>
             )}
           </div>
-        ))}
-      </CardContent>
-    </Card>
+          <TraceCollapsibleContent>
+            <Trace>
+              {part.tasks.map((task) => (
+                <TraceLine
+                  key={task.id}
+                  status={task.status === 'done' ? 'complete' : task.status}
+                >
+                  <TraceIcon>
+                    {task.status === 'running' ? (
+                      <LoaderCircle size={11} className="animate-spin text-primary" />
+                    ) : task.status === 'done' ? (
+                      <CheckCircle2 size={11} className="text-emerald-500" />
+                    ) : task.status === 'error' ? (
+                      <XCircle size={11} className="text-destructive" />
+                    ) : (
+                      <Circle size={10} className="text-muted-foreground/50" />
+                    )}
+                  </TraceIcon>
+                  <TraceTitle running={task.status === 'running'} className="text-[11px] font-normal">
+                    {task.label}
+                  </TraceTitle>
+                  {task.pct !== undefined && (
+                    <TraceDescription>{Math.round(task.pct)}%</TraceDescription>
+                  )}
+                </TraceLine>
+              ))}
+            </Trace>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    </div>
   )
 })
 

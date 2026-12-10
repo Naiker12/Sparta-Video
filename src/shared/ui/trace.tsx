@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 export function Trace({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -81,11 +81,11 @@ export function TraceCollapsibleTrigger({
       {...props}
     >
       {children}
-      <ChevronDown
+      <ChevronRight
         size={12}
         className={cn(
           'shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover:text-foreground',
-          ctx?.open && 'rotate-180',
+          ctx?.open && 'rotate-90',
         )}
       />
     </button>
@@ -125,7 +125,7 @@ export function TraceLine({ status, className, ...props }: TraceLineProps) {
       className={cn(
         'trace-enter inline-flex min-w-0 items-center gap-1.5 text-[11.5px] leading-snug',
         status === 'running' && 'text-foreground',
-        status === 'pending' && 'text-muted-foreground/65',
+        status === 'pending' && 'opacity-60',
         status === 'error' && 'text-destructive',
         className,
       )}

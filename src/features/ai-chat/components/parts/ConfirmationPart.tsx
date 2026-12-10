@@ -1,8 +1,7 @@
 import { memo, useState } from 'react'
-import { Check, ShieldAlert, X } from 'lucide-react'
-import { Badge } from '../../../../shared/ui/badge'
+import { Check, CheckCircle2, ShieldAlert, X, XCircle } from 'lucide-react'
 import { Button } from '../../../../shared/ui/button'
-import { Card, CardContent } from '../../../../shared/ui/card'
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '../../../../shared/ui/trace'
 import { t } from '../../../../shared/i18n/locale'
 import type { ConfirmationPartData } from '../../types'
 
@@ -12,6 +11,11 @@ export interface ConfirmationPartProps {
   onReject?: (callId: string) => void
 }
 
+/**
+ * Follows shadcn/ui AI Elements `Confirmation` pattern:
+ * - While pending: breaks out of `Trace` as a bordered human-in-the-loop Item.
+ * - Once answered: collapses back into a single borderless `TraceLine`.
+ */
 export const ConfirmationPart = memo(function ConfirmationPart({
   part,
   onApprove,
@@ -30,46 +34,59 @@ export const ConfirmationPart = memo(function ConfirmationPart({
     onReject?.(part.callId)
   }
 
-  return (
-    <Card className="mt-2 border-amber-500/40 bg-amber-500/10 shadow-xs">
-      <CardContent className="space-y-2 py-2.5">
-        <div className="flex items-start gap-2">
-          <ShieldAlert size={14} className="mt-0.5 shrink-0 text-amber-500" />
-          <div className="min-w-0 flex-1">
-            <div className="text-[10.5px] font-semibold text-foreground">
-              {t('Requiere tu aprobación', 'Approval required')}
-            </div>
-            <p className="m-0 mt-0.5 text-[10.5px] leading-snug text-muted-foreground">
-              {part.summary}
-            </p>
-          </div>
-        </div>
+  if (decision === 'approved' || decision === 'rejected') {
+    const approved = decision === 'approved'
+    return (
+      <div className="my-1.5 min-w-0">
+        <Trace>
+          <TraceLine status={approved ? 'complete' : 'error'}>
+            <TraceIcon>
+              {approved ? (
+                <CheckCircle2 size={12} className="text-emerald-500" />
+              ) : (
+                <XCircle size={12} className="text-destructive" />
+              )}
+            </TraceIcon>
+            <TraceTitle>
+              {approved ? t('Aprobado', 'Approved') : t('Rechazado', 'Rejected')}
+            </TraceTitle>
+            <TraceDescription className="truncate">{part.summary}</TraceDescription>
+          </TraceLine>
+        </Trace>
+      </div>
+    )
+  }
 
-        <div className="flex items-center justify-end gap-1.5">
-          {decision === 'approved' ? (
-            <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-500/10 text-[9.5px] text-emerald-500">
-              <Check size={10} />
-              {t('Aprobado', 'Approved')}
-            </Badge>
-          ) : decision === 'rejected' ? (
-            <Badge variant="outline" className="gap-1 border-destructive/40 bg-destructive/10 text-[9.5px] text-destructive">
-              <X size={10} />
-              {t('Rechazado', 'Rejected')}
-            </Badge>
-          ) : (
-            <>
-              <Button type="button" variant="ghost" size="xs" onClick={handleReject} className="h-6 gap-1 text-[10px]">
-                <X size={10} />
-                {t('Rechazar', 'Reject')}
-              </Button>
-              <Button type="button" variant="primary" size="xs" onClick={handleApprove} className="h-6 gap-1 text-[10px]">
-                <Check size={10} />
-                {t('Aprobar', 'Approve')}
-              </Button>
-            </>
-          )}
+  return (
+    <div
+      role="region"
+      aria-label={t('Requiere tu aprobación', 'Approval required')}
+      className="mt-2 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-500/35 bg-card/95 px-3 py-2.5 shadow-xs"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-2">
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-amber-500/12 text-amber-500">
+          <ShieldAlert size={13} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-semibold text-foreground">
+            {t('Requiere tu aprobación', 'Approval required')}
+          </div>
+          <p className="m-0 mt-0.5 text-[10.5px] leading-snug text-muted-foreground">
+            {part.summary}
+          </p>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button type="button" variant="outline" size="xs" onClick={handleReject} className="h-6 gap-1 text-[10px]">
+          <X size={10} />
+          {t('Rechazar', 'Reject')}
+        </Button>
+        <Button type="button" variant="primary" size="xs" onClick={handleApprove} className="h-6 gap-1 text-[10px]">
+          <Check size={10} />
+          {t('Aprobar', 'Approve')}
+        </Button>
+      </div>
+    </div>
   )
 })
