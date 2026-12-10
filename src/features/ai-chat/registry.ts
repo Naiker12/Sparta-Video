@@ -23,6 +23,7 @@ export interface PartRenderContext {
   onUpdateScriptScene?: (scriptId: string, sceneId: string, patch: Partial<SceneSummary>) => void
   onApproveScript?: (scriptId: string, scenes: SceneSummary[], options?: ProductionOptions) => void
   onRegenerateScene?: (sceneId: string) => void
+  onRegenerateFailedScenes?: (sceneIds: string[]) => void
   onAnimateScene?: (sceneId: string) => void
   onOpenProviderSettings?: () => void
   onUndoCheckpoint?: (checkpointId: string) => void
@@ -107,6 +108,7 @@ function ImageGridAdapter({
     part,
     isStreaming: context?.isStreaming,
     onRegenerateScene: context?.onRegenerateScene,
+    onRegenerateFailedScenes: context?.onRegenerateFailedScenes,
     onAnimateScene: context?.onAnimateScene,
     onOpenProviderSettings: context?.onOpenProviderSettings,
   })

@@ -218,7 +218,13 @@ export async function generateSceneImageAsset(input: {
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error('No se pudo generar la imagen de la escena.')
+  const errText =
+    lastError instanceof Error
+      ? lastError.message
+      : typeof lastError === 'string' && lastError.trim()
+        ? lastError.trim()
+        : 'No se pudo generar la imagen de la escena.'
+  throw new Error(errText)
 }
 
 /**
@@ -301,11 +307,16 @@ export async function runChatProductionPipeline(input: {
           h: item.h ?? targetH,
         })
       } catch (reason) {
-        const raw = reason instanceof Error ? reason.message : String(reason)
+        const raw =
+          reason instanceof Error
+            ? reason.message
+            : typeof reason === 'string' && reason.trim()
+              ? reason.trim()
+              : String(reason)
         const isQuota = isQuotaOrModelUnavailableError(reason)
         const shortErr = isQuota
           ? 'Cuota agotada o facturación requerida'
-          : raw.slice(0, 70)
+          : raw.slice(0, 90)
         if (isQuota) {
           quotaTrippedError = shortErr
         }

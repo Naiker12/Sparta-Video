@@ -229,7 +229,7 @@ pub async fn generate_image(
         let payload = json!({
             "contents": [{ "parts": parts }],
             "generationConfig": {
-                "responseModalities": ["IMAGE"],
+                "responseModalities": ["TEXT", "IMAGE"],
                 "imageConfig": { "aspectRatio": aspect }
             }
         });

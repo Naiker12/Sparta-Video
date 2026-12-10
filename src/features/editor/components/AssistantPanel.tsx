@@ -767,26 +767,50 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
     }
   }
 
-  const regenerateSceneInChat = async (messageId: string, sceneId: string) => {
-    if (requesting) return
+  const findSceneById = (messageId: string, sceneId: string): SceneSummary => {
     const targetEntry = messages.find((m) => m.id === messageId)
-    if (!targetEntry?.parts) return
-    const scriptPart = targetEntry.parts.find((p) => p.type === 'script')
-    const scene =
-      scriptPart?.type === 'script'
-        ? scriptPart.scenes.find((s) => s.scene_id === sceneId)
-        : undefined
-    const fallbackScene: SceneSummary = scene ?? {
+    const ownScript = targetEntry?.parts?.find((p) => p.type === 'script')
+    const ownScene = ownScript?.type === 'script' ? ownScript.scenes.find((s) => s.scene_id === sceneId) : undefined
+    if (ownScene) return ownScene
+    const recentScene = [...messages]
+      .reverse()
+      .flatMap((m) => m.parts ?? [])
+      .find((p): p is Extract<MessagePart, { type: 'script' }> => p.type === 'script')
+      ?.scenes.find((s) => s.scene_id === sceneId)
+    if (recentScene) return recentScene
+    const batchPart = targetEntry?.parts?.find((p) => p.type === 'image_batch')
+    const imgItem = batchPart?.type === 'image_batch' ? batchPart.items.find((i) => i.sceneId === sceneId) : undefined
+    return {
       scene_id: sceneId,
       index: 0,
-      title: sceneId,
+      title: imgItem?.label || sceneId,
       duration_ms: 3500,
-      visual_prompt: sceneId,
+      visual_prompt: imgItem?.label || sceneId,
       narration: '',
     }
-    const toastId = toast.loading(t(`Regenerando ${fallbackScene.title}…`, `Regenerating ${fallbackScene.title}…`))
+  }
+
+  const formatSceneError = (reason: unknown): { isQuota: boolean; short: string; full: string } => {
+    const full =
+      reason instanceof Error
+        ? reason.message
+        : typeof reason === 'string' && reason.trim()
+          ? reason.trim()
+          : t('No se pudo regenerar la escena', 'Could not regenerate scene')
+    const isQuota = isQuotaOrModelUnavailableError(full)
+    return {
+      isQuota,
+      short: isQuota ? t('Cuota agotada o facturación requerida', 'Quota exceeded or billing required') : full.slice(0, 90),
+      full,
+    }
+  }
+
+  const regenerateSceneInChat = async (messageId: string, sceneId: string) => {
+    if (requesting) return
+    const targetScene = findSceneById(messageId, sceneId)
+    const toastId = toast.loading(t(`Regenerando ${targetScene.title}…`, `Regenerating ${targetScene.title}…`))
     try {
-      const { item, mediaItem } = await generateSceneImageAsset({ scene: fallbackScene })
+      const { item, mediaItem } = await generateSceneImageAsset({ scene: targetScene })
       useEditorStore.getState().addAssets([mediaItem])
       const updatedMessages = messages.map((entry) => {
         if (entry.id !== messageId || !entry.parts) return entry
@@ -804,7 +828,118 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
       persist(updatedMessages)
       toast.success(t('Escena regenerada', 'Scene regenerated'), { id: toastId })
     } catch (reason) {
-      toast.error(reason instanceof Error ? reason.message : t('No se pudo regenerar la escena', 'Could not regenerate scene'), { id: toastId })
+      const { short, full } = formatSceneError(reason)
+      const updatedMessages = messages.map((entry) => {
+        if (entry.id !== messageId || !entry.parts) return entry
+        return {
+          ...entry,
+          parts: entry.parts.map((part) => {
+            if (part.type !== 'image_batch') return part
+            return {
+              ...part,
+              items: part.items.map((existing) =>
+                existing.sceneId === sceneId ? { ...existing, status: 'error' as const, error: short } : existing,
+              ),
+            }
+          }),
+        }
+      })
+      persist(updatedMessages)
+      toast.error(short, {
+        id: toastId,
+        description: full !== short ? full.slice(0, 140) : undefined,
+      })
+    }
+  }
+
+  const regenerateFailedScenesInChat = async (messageId: string, sceneIds: string[]) => {
+    if (requesting || sceneIds.length === 0) return
+    const toastId = toast.loading(
+      t(`Reintentando ${sceneIds.length} escena(s)…`, `Retrying ${sceneIds.length} scene(s)…`),
+    )
+    let workingMessages = messages
+    let succeeded = 0
+    let lastErr: { isQuota: boolean; short: string; full: string } | null = null
+
+    for (let i = 0; i < sceneIds.length; i += 1) {
+      const sceneId = sceneIds[i]
+      if (lastErr?.isQuota) {
+        workingMessages = workingMessages.map((entry) => {
+          if (entry.id !== messageId || !entry.parts) return entry
+          return {
+            ...entry,
+            parts: entry.parts.map((part) =>
+              part.type === 'image_batch'
+                ? {
+                    ...part,
+                    items: part.items.map((existing) =>
+                      existing.sceneId === sceneId
+                        ? { ...existing, status: 'error' as const, error: lastErr!.short }
+                        : existing,
+                    ),
+                  }
+                : part,
+            ),
+          }
+        })
+        continue
+      }
+      const targetScene = findSceneById(messageId, sceneId)
+      try {
+        const { item, mediaItem } = await generateSceneImageAsset({ scene: targetScene })
+        useEditorStore.getState().addAssets([mediaItem])
+        succeeded += 1
+        workingMessages = workingMessages.map((entry) => {
+          if (entry.id !== messageId || !entry.parts) return entry
+          return {
+            ...entry,
+            parts: entry.parts.map((part) =>
+              part.type === 'image_batch'
+                ? {
+                    ...part,
+                    items: part.items.map((existing) => (existing.sceneId === sceneId ? item : existing)),
+                  }
+                : part,
+            ),
+          }
+        })
+        persist(workingMessages)
+      } catch (reason) {
+        lastErr = formatSceneError(reason)
+        workingMessages = workingMessages.map((entry) => {
+          if (entry.id !== messageId || !entry.parts) return entry
+          return {
+            ...entry,
+            parts: entry.parts.map((part) =>
+              part.type === 'image_batch'
+                ? {
+                    ...part,
+                    items: part.items.map((existing) =>
+                      existing.sceneId === sceneId
+                        ? { ...existing, status: 'error' as const, error: lastErr!.short }
+                        : existing,
+                    ),
+                  }
+                : part,
+            ),
+          }
+        })
+      }
+    }
+
+    persist(workingMessages)
+    if (succeeded === sceneIds.length) {
+      toast.success(t(`${succeeded} escena(s) regeneradas`, `${succeeded} scene(s) regenerated`), { id: toastId })
+    } else if (succeeded > 0) {
+      toast.warning(t(`${succeeded}/${sceneIds.length} escenas generadas`, `${succeeded}/${sceneIds.length} scenes generated`), {
+        id: toastId,
+        description: lastErr?.short,
+      })
+    } else {
+      toast.error(lastErr?.short ?? t('No se pudieron regenerar las escenas', 'Could not regenerate scenes'), {
+        id: toastId,
+        description: lastErr && lastErr.full !== lastErr.short ? lastErr.full.slice(0, 140) : undefined,
+      })
     }
   }
 
@@ -1391,6 +1526,9 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                     },
                     onRegenerateScene: (sceneId) => {
                       void regenerateSceneInChat(message.id, sceneId)
+                    },
+                    onRegenerateFailedScenes: (sceneIds) => {
+                      void regenerateFailedScenesInChat(message.id, sceneIds)
                     },
                     onAnimateScene: (sceneId) => {
                       animateSceneInVideoStudio(message.id, sceneId)

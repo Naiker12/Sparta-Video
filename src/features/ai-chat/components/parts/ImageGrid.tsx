@@ -12,6 +12,7 @@ export interface ImageGridProps {
   part: ImageBatchPartData
   isStreaming?: boolean
   onRegenerateScene?: (sceneId: string) => void
+  onRegenerateFailedScenes?: (sceneIds: string[]) => void
   onAnimateScene?: (sceneId: string) => void
   onOpenProviderSettings?: () => void
 }
@@ -28,6 +29,7 @@ export const ImageGrid = memo(function ImageGrid({
   part,
   isStreaming = true,
   onRegenerateScene,
+  onRegenerateFailedScenes,
   onAnimateScene,
   onOpenProviderSettings,
 }: ImageGridProps) {
@@ -73,14 +75,17 @@ export const ImageGrid = memo(function ImageGrid({
                 {t('Modelos', 'Models')}
               </Button>
             )}
-            {errorCount > 0 && onRegenerateScene && (
+            {errorCount > 0 && (onRegenerateFailedScenes || onRegenerateScene) && (
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  for (const failed of errorItems) {
-                    onRegenerateScene(failed.sceneId)
+                  const ids = errorItems.map((failed) => failed.sceneId)
+                  if (onRegenerateFailedScenes) {
+                    onRegenerateFailedScenes(ids)
+                  } else if (onRegenerateScene && ids[0]) {
+                    onRegenerateScene(ids[0])
                   }
                 }}
                 className="h-5 gap-1 px-1.5 text-[9px]"
