@@ -1164,6 +1164,20 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
             )
           }
 
+          const baseModel = chatEntryToMessage(message)
+          const hasScriptPart = baseModel.parts.some((p) => p.type === 'script')
+          const displayModel =
+            message.role === 'assistant' &&
+            guide &&
+            (guide.scenes?.length ?? 0) > 0 &&
+            !hasScriptPart
+              ? {
+                  ...baseModel,
+                  parts: [...baseModel.parts, guideToScriptPart(guide, `script-${message.id}`)],
+                }
+              : baseModel
+          const rendersScriptCard = displayModel.parts.some((p) => p.type === 'script')
+
           return (
             <Message from={message.role} data-message-id={message.id} key={message.id}>
               {message.role === 'assistant' && (
@@ -1173,7 +1187,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
               )}
               <MessageContent from={message.role}>
                 <MessageView
-                  message={chatEntryToMessage(message)}
+                  message={displayModel}
                   context={{
                     hasStructuredPayload,
                     handledToolNames: proposal ? HANDLED_TOOL_NAMES : undefined,
@@ -1190,7 +1204,7 @@ function AssistantPanelSession({ open, onClose, projectName, projectId, activeMo
                     },
                   }}
                 />
-                {guide && (
+                {guide && !rendersScriptCard && (
                   <VideoGuideCard
                     guide={guide}
                     onSendToVideoStudio={(selectedGuide) => {

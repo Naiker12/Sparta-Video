@@ -233,4 +233,34 @@ describe('AI operations and proposal parser', () => {
     const afterTrim = useEditorStore.getState().tracks.flatMap((t) => t.clips).find((c) => c.id === clipId)
     expect(afterTrim!.duration).toBeCloseTo(Math.max(0.1, beforeDur - 0.5), 2)
   })
+
+  it('extracts AIVideoGuide from Markdown H4 Spanish scenes and Spanish JSON keys', () => {
+    const markdownReply = `
+#### Escena 3 (0:10 - 0:15) | El Obstáculo Real
+**Título:** El peso invisible
+**Descripción Visual (Stickman):** Aparecen múltiples bloques negros flotantes sobre el Stickman.
+**Locución (Narración):** "El 90% confía solo en las ganas y olvida construir sistemas diarios."
+
+#### Escena 4 (0:15 - 0:20) | El Cierre
+**Título:** El nuevo enfoque
+**Descripción Visual (Stickman):** El Stickman dibuja una pequeña escalera paso a paso.
+**Locución (Narración):** "No necesitas más motivación, necesitas pequeños hábitos."
+
+Checklist de Montaje en Sparta Video
+- Configuración de Secuencia: 1080x1920 a 24 fps
+- Subtítulos y Textos Dinámicos: aplicar hormozi-karaoke
+`
+    const parsedMd = extractAIVideoGuide(markdownReply)
+    expect(parsedMd?.scenes).toHaveLength(2)
+    expect(parsedMd?.scenes?.[0].title).toBe('El peso invisible')
+    expect(parsedMd?.scenes?.[0].timeRange).toBe('0:10 - 0:15')
+    expect(parsedMd?.scenes?.[0].audioOrText).toContain('sistemas diarios')
+    expect(parsedMd?.checklist).toHaveLength(2)
+
+    const spanishJson = '```json\n{"objetivo":"Video Stickman","escenas":[{"tiempo":"0-5s","titulo":"Gancho","descripcionVisual":"Stickman corriendo","narracion":"Hola"}]}\n```'
+    const parsedEs = extractAIVideoGuide(spanishJson)
+    expect(parsedEs?.objective).toBe('Video Stickman')
+    expect(parsedEs?.scenes?.[0].title).toBe('Gancho')
+    expect(parsedEs?.scenes?.[0].visual).toBe('Stickman corriendo')
+  })
 })

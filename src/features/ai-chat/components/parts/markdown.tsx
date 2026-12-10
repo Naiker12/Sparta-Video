@@ -111,12 +111,12 @@ export function renderAssistantMarkdown(content: string, hasStructuredPayload: b
       blocks.push({ type: 'table', text: '', rows })
       continue
     }
-    const heading = line.match(/^\s{0,3}(#{1,3})\s+(.+)$/)
+    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+)$/)
     if (heading) {
       flushParagraph()
       flushList()
       flushChecks()
-      blocks.push({ type: 'heading', text: heading[2], level: heading[1].length })
+      blocks.push({ type: 'heading', text: heading[2], level: Math.min(3, heading[1].length) })
       continue
     }
     const quote = line.match(/^\s*>\s?(.*)$/)

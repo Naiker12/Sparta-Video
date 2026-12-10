@@ -217,8 +217,137 @@ export function extractAIProposal(text: string): AIProposal | null {
   return null
 }
 
+function normalizeGuideCandidate(raw: unknown): AIVideoGuide | null {
+  if (!raw || typeof raw !== 'object') return null
+  const direct = aiVideoGuideSchema.safeParse(raw)
+  if (direct.success) return direct.data
+
+  const obj = raw as Record<string, unknown>
+  const objective = String(obj.objective ?? obj.objetivo ?? obj.title ?? obj.titulo ?? '').trim()
+  const format = typeof (obj.format ?? obj.formato) === 'string' ? String(obj.format ?? obj.formato) : undefined
+  const estimatedDuration =
+    typeof (obj.estimatedDuration ?? obj.duracion ?? obj.duracionEstimada ?? obj.duration) === 'string'
+      ? String(obj.estimatedDuration ?? obj.duracion ?? obj.duracionEstimada ?? obj.duration)
+      : undefined
+  const hook = typeof (obj.hook ?? obj.gancho) === 'string' ? String(obj.hook ?? obj.gancho) : undefined
+  const rawScenes = Array.isArray(obj.scenes) ? obj.scenes : Array.isArray(obj.escenas) ? obj.escenas : []
+  const scenes = rawScenes
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null
+      const s = item as Record<string, unknown>
+      const title = String(s.title ?? s.titulo ?? `Escena ${idx + 1}`).trim()
+      const visual = String(
+        s.visual ?? s.descripcionVisual ?? s.descripcion_visual ?? s.prompt ?? s.promptVisual ?? '',
+      ).trim()
+      if (!visual) return null
+      const timeRange = String(
+        s.timeRange ?? s.tiempo ?? s.rangoTiempo ?? s.duracion ?? `${idx * 5}s-${(idx + 1) * 5}s`,
+      ).trim()
+      const audioOrText = String(
+        s.audioOrText ?? s.narracion ?? s.locucion ?? s.voz ?? s.texto ?? '',
+      ).trim()
+      return {
+        timeRange,
+        title,
+        visual,
+        ...(audioOrText ? { audioOrText } : {}),
+      }
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null)
+
+  const rawChecklist = Array.isArray(obj.checklist)
+    ? obj.checklist
+    : Array.isArray(obj.pasos)
+      ? obj.pasos
+      : []
+  const checklist = rawChecklist.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+
+  if (!objective && scenes.length === 0) return null
+  return {
+    objective: objective || 'Guion de video',
+    ...(format ? { format } : {}),
+    ...(estimatedDuration ? { estimatedDuration } : {}),
+    ...(hook ? { hook } : {}),
+    ...(scenes.length > 0 ? { scenes } : {}),
+    ...(checklist.length > 0 ? { checklist } : {}),
+  }
+}
+
 /**
- * Extracts a pre-video creation guide even if the AI response has no timeline operations yet.
+ * Fallback parser that extracts a structured `AIVideoGuide` when the LLM outputs
+ * scenes in Markdown prose (e.g. `#### Escena 1 (0:00 - 0:05) | ...` with
+ * `**Descripción Visual:**` and `**Locución:**`) instead of a JSON block.
+ */
+function extractMarkdownVideoGuide(text: string): AIVideoGuide | null {
+  const sceneHeadingRe =
+    /^\s*(?:#{1,6}\s*|\*{1,2})?(?:escena|scene)\s*(\d+)\s*(?:\(([^)]+)\))?\s*(?:[|:–—-]\s*(.+?))?\*{0,2}\s*$/gim
+  const matches = Array.from(text.matchAll(sceneHeadingRe))
+  if (matches.length === 0) return null
+
+  const scenes: NonNullable<AIVideoGuide['scenes']> = []
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i]
+    const startIdx = (m.index ?? 0) + m[0].length
+    const nextIdx = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length
+    const chunk = text.slice(startIdx, nextIdx).split(/^\s*(?:#{1,6}\s*|---+\s*$|\*\*Checklist)/im)[0] ?? ''
+
+    const cleanInline = (val: string) =>
+      val
+        .replace(/^\*+|\*+$/g, '')
+        .replace(/^[“"']|[”"']$/g, '')
+        .trim()
+
+    const explicitTitle = chunk.match(/\*{0,2}(?:t[íi]tulo|title)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
+    const title = cleanInline(explicitTitle || m[3] || `Escena ${m[1]}`)
+    const timeRange = cleanInline(m[2] || `${i * 5}s-${(i + 1) * 5}s`)
+
+    const visualMatch = chunk.match(
+      /\*{0,2}(?:descripci[óo]n\s+visual(?:\s*\([^)]*\))?|visual|imagen|escena\s+visual)\*{0,2}\s*:\s*\*{0,2}([\s\S]*?)(?=\n\s*\*{0,2}(?:locuci[óo]n|narraci[óo]n|voz|audio|texto|subt[íi]tulo|$)|\n\s*$|$)/i,
+    )?.[1]
+    const audioMatch = chunk.match(
+      /\*{0,2}(?:locuci[óo]n(?:\s*\([^)]*\))?|narraci[óo]n(?:\s*\([^)]*\))?|voz(?:\s+en\s+off)?|audio)\*{0,2}\s*:\s*\*{0,2}([\s\S]*?)(?=\n\s*\*{0,2}(?:descripci[óo]n|visual|t[íi]tulo|$)|\n\s*$|$)/i,
+    )?.[1]
+
+    const visual = cleanInline((visualMatch ?? '').replace(/\s+/g, ' '))
+    const audioOrText = cleanInline((audioMatch ?? '').replace(/\s+/g, ' '))
+    if (visual || audioOrText) {
+      scenes.push({
+        timeRange,
+        title,
+        visual: visual || title,
+        ...(audioOrText ? { audioOrText } : {}),
+      })
+    }
+  }
+
+  if (scenes.length === 0) return null
+
+  const objMatch = text.match(/\*{0,2}(?:objetivo|objective|tema)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
+  const fmtMatch = text.match(/\*{0,2}(?:formato|format)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
+  const durMatch = text.match(/\*{0,2}(?:duraci[óo]n(?:\s+estimada)?|duration)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
+  const hookMatch = text.match(/\*{0,2}(?:gancho(?:\s*\([^)]*\))?|hook)\*{0,2}\s*:\s*\*{0,2}([^\n]+)/i)?.[1]
+
+  const checklistSection = text.split(/checklist[^\n]*\n/i)[1]
+  const checklist = checklistSection
+    ? checklistSection
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ xX]?\])\s*/, '').replace(/\*\*/g, '').trim())
+        .filter((l) => l.length > 4 && !/^#/.test(l))
+        .slice(0, 8)
+    : []
+
+  return {
+    objective: objMatch ? objMatch.replace(/\*\*/g, '').trim() : scenes[0].title,
+    ...(fmtMatch ? { format: fmtMatch.replace(/\*\*/g, '').trim() } : {}),
+    ...(durMatch ? { estimatedDuration: durMatch.replace(/\*\*/g, '').trim() } : {}),
+    ...(hookMatch ? { hook: hookMatch.replace(/\*\*/g, '').trim() } : {}),
+    scenes,
+    ...(checklist.length > 0 ? { checklist } : {}),
+  }
+}
+
+/**
+ * Extracts a pre-video creation guide from JSON (English or Spanish keys) or Markdown scenes.
  */
 export function extractAIVideoGuide(text: string): AIVideoGuide | null {
   for (const raw of collectJsonCandidates(text)) {
@@ -226,14 +355,14 @@ export function extractAIVideoGuide(text: string): AIVideoGuide | null {
       const parsed: unknown = JSON.parse(raw)
       if (parsed && typeof parsed === 'object') {
         const candidate = 'guide' in parsed ? (parsed as { guide?: unknown }).guide : parsed
-        const valid = aiVideoGuideSchema.safeParse(candidate)
-        if (valid.success) return valid.data
+        const normalized = normalizeGuideCandidate(candidate)
+        if (normalized) return normalized
       }
     } catch {
       continue
     }
   }
-  return null
+  return extractMarkdownVideoGuide(text)
 }
 
 const DESTRUCTIVE_OP_TYPES: ReadonlySet<AIOperation['type']> = new Set([
